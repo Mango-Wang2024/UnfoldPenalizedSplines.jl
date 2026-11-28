@@ -34,17 +34,22 @@ using CairoMakie, UnfoldMakie
 
 ## Simulate EEG with a nonlinear effect
 
-Use UnfoldSim to set the P300 amplitude to 5 + x₁ + 0.2x₁². The second predictor, x₂, is generated after the EEG, so its true effect is zero.
+Use UnfoldSim to set the P300 amplitude to 5 + x₁ + 0.2x₁². The second predictor, x₂, is generated after the EEG, so its true effect is zero. The design uses 40 distinct x₁ values to support the 20-function spline basis.
 
 ```julia
-p3 = (
-    p300(; sfreq = 100),
-    @formula(0 ~ 1 + continuous + continuous^2),
-    [5, 1, 0.2],
-    Dict(),
-    0,
+design = UnfoldSim.SingleSubjectDesign(;
+    conditions = Dict(:condition => ["car", "face"], :continuous => collect(range(-5, 5; length=40))),
+    event_order_function = UnfoldSim.shuffle,
 )
-data, evts = UnfoldSim.predef_eeg(; noiselevel = 8, p3 = p3)
+design = UnfoldSim.RepeatDesign(design, 25)
+
+p1 = (p100(; sfreq=100), @formula(0 ~ 1), [5], Dict(), 0)
+n1 = (n170(; sfreq=100), @formula(0 ~ 1 + condition), [5, 3], Dict(), 0)
+p3 = (p300(; sfreq=100), @formula(0 ~ 1 + continuous + continuous^2), [5, 1, 0.2], Dict(), 0)
+data, evts = UnfoldSim.predef_eeg(
+    UnfoldSim.MersenneTwister(1), design, UnfoldSim.LinearModelComponent, [p1, n1, p3];
+    noiselevel=8,
+)
 evts.x1 = evts.continuous
 evts.x2 = rand(UnfoldSim.MersenneTwister(1), size(evts, 1))
 ```
@@ -59,18 +64,18 @@ first(evts, 5)
 
 | Row | continuous | condition | latency | x1 | x2 |
 | ---: | ---: | --- | ---: | ---: | ---: |
-| 1 | 3.8889 | car | 62 | 3.8889 | 0.0991 |
-| 2 | -3.8889 | face | 132 | -3.8889 | 0.7020 |
-| 3 | -5.0000 | face | 196 | -5.0000 | 0.5033 |
-| 4 | -1.6667 | face | 249 | -1.6667 | 0.8758 |
-| 5 | 3.8889 | face | 303 | 3.8889 | 0.9535 |
+| 1 | -1.1538 | face | 62 | -1.1538 | 0.0991 |
+| 2 | -0.8974 | face | 132 | -0.8974 | 0.7020 |
+| 3 | -2.4359 | car | 196 | -2.4359 | 0.5033 |
+| 4 | -1.6667 | car | 249 | -1.6667 | 0.8758 |
+| 5 | -0.3846 | car | 303 | -0.3846 | 0.9535 |
 
 ## Fit the spline models
 
 Fit both models over the same window, from −100 to +500 ms relative to each event. Both calls use the Unfold fork installed above. For the unpenalized fit, the solver takes the design matrix `X.X` from the adapter and uses ordinary least squares. The penalized fit passes the adapter through to the REML solver. Both fits use quantile breakpoints, as in Unfold’s `spl`.
 
 ```julia
-formula = @formula(0 ~ 1 + pspl(x1, 8) + pspl(x2, 8))
+formula = @formula(0 ~ 1 + pspl(x1, 20) + pspl(x2, 20))
 basis = firbasis(τ=(-0.1, 0.5), sfreq=100; interpolate=false)
 
 unpenalized = Unfold.fit(UnfoldModel, formula, evts, data, basis;

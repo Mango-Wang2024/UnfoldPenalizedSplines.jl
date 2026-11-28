@@ -23,8 +23,8 @@ mktempdir() do temporary
             fig = Figure(size=(420, 380), fontsize=16, backgroundcolor=:white)
             plot_erp!(fig[1, 1], curves;
                 mapping=(; y=:yhat, color=:predictor, group=:predictor => nonnumeric),
-                axis=(; limits=(-0.1, 0.5, -7.5, 10.5), yticklabelsize=16,
-                      xticks=[0.0, 0.2, 0.4], yticks=[-3, 0, 3, 6, 9],
+                axis=(; limits=(-0.1, 0.5, -9.0, 13.0), yticklabelsize=16,
+                      xticks=[0.0, 0.2, 0.4], yticks=-6:3:12,
                       xtickformat=tick_format, ytickformat=tick_format),
                 visual=(; colormap=:roma, linewidth=1.6), layout=(; show_legend=false))
             Colorbar(fig[1, 2]; colormap=:roma, limits=bounds, ticks=range(bounds...; length=3),
