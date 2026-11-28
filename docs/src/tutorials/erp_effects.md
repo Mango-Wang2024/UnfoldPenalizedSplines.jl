@@ -94,6 +94,7 @@ Fit both models over the same window, from −100 to +500 ms relative to each ev
 ```julia
 formula = @formula(0 ~ 1 + pspl(x1, 20) + pspl(x2, 20))
 basis = firbasis(τ=(-0.1, 0.5), sfreq=100; interpolate=false)
+
 unpenalized = Unfold.fit(UnfoldModel, formula, evts, data, basis;
                          solver=(X, y) -> Unfold.solver_default(X.X, y))
 penalized = Unfold.fit(UnfoldModel, formula, evts, data, basis)
