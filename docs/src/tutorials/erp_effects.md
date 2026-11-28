@@ -26,26 +26,43 @@ Pkg.add([
 ```
 
 ```julia
-using Unfold
-using UnfoldSim
-using UnfoldPenalizedSplines
-using CairoMakie, UnfoldMakie
+using Unfold, UnfoldSim, UnfoldPenalizedSplines, CairoMakie, UnfoldMakie
 ```
 
 ## Simulate EEG with a nonlinear effect
 
-Use UnfoldSim to set the P300 amplitude to 5 + x₁ + 0.2x₁². The second predictor, x₂, is generated after the EEG, so its true effect is zero. The design uses 40 distinct x₁ values to support the 20-function spline basis.
+Use 40 distinct values of x₁ to support the 20-function spline basis. Repeat each combination of condition and x₁ value 25 times.
 
 ```julia
-design = UnfoldSim.SingleSubjectDesign(;
-    conditions = Dict(:condition => ["car", "face"], :continuous => collect(range(-5, 5; length=40))),
-    event_order_function = UnfoldSim.shuffle,
+design = UnfoldSim.RepeatDesign(
+    UnfoldSim.SingleSubjectDesign(;
+        conditions = Dict(
+            :condition => ["car", "face"],
+            :continuous => collect(range(-5, 5; length=40)),
+        ),
+        event_order_function = UnfoldSim.shuffle,
+    ),
+    25,
 )
-design = UnfoldSim.RepeatDesign(design, 25)
+```
 
+Define the three ERP components. P1 has a fixed amplitude, N1 depends on the condition, and P3 has the nonlinear amplitude 5 + x₁ + 0.2x₁².
+
+```julia
 p1 = (p100(; sfreq=100), @formula(0 ~ 1), [5], Dict(), 0)
 n1 = (n170(; sfreq=100), @formula(0 ~ 1 + condition), [5, 3], Dict(), 0)
-p3 = (p300(; sfreq=100), @formula(0 ~ 1 + continuous + continuous^2), [5, 1, 0.2], Dict(), 0)
+p3 = (
+    p300(; sfreq = 100),
+    @formula(0 ~ 1 + continuous + continuous^2),
+    [5, 1, 0.2],
+    Dict(),
+    0,
+)
+```
+
+Simulate the EEG with all three components using the same event design. Generate x₂ afterward so its true effect is zero.
+
+```julia
 data, evts = UnfoldSim.predef_eeg(
     UnfoldSim.MersenneTwister(1), design, UnfoldSim.LinearModelComponent, [p1, n1, p3];
     noiselevel=8,
@@ -77,7 +94,6 @@ Fit both models over the same window, from −100 to +500 ms relative to each ev
 ```julia
 formula = @formula(0 ~ 1 + pspl(x1, 20) + pspl(x2, 20))
 basis = firbasis(τ=(-0.1, 0.5), sfreq=100; interpolate=false)
-
 unpenalized = Unfold.fit(UnfoldModel, formula, evts, data, basis;
                          solver=(X, y) -> Unfold.solver_default(X.X, y))
 penalized = Unfold.fit(UnfoldModel, formula, evts, data, basis)
@@ -94,7 +110,6 @@ effects_combined = vcat(
     effects(grid, unpenalized), effects(grid, penalized);
     source=:method => panel_order,
 )
-
 plot_erp!(Figure(size=(900, 400)), effects_combined;
     mapping=(; y=:yhat, color=:x1, group=:x1 => nonnumeric,
               col=:method => UnfoldMakie.AlgebraOfGraphics.sorter(panel_order)))
