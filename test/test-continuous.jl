@@ -16,7 +16,10 @@ import Unfold
     formula = @formula(0 ~ 1 + pspl(x, 6))
     basis = Unfold.firbasis(τ=(0.0, 0.02), sfreq=100; interpolate=false)
     model = Unfold.fit(Unfold.UnfoldModel, formula, events, data, basis)
-    @test Unfold.modelmatrix(model) isa UnfoldPenalizedSplines.REMLAdapter
+    X = Unfold.modelmatrix(model)
+    @test !(X isa UnfoldPenalizedSplines.REMLAdapter)
+    @test Unfold.prepare_solver_matrix(Unfold.formulas(model), X) isa
+          UnfoldPenalizedSplines.REMLAdapter
     parameters = smoothing_parameters(model)
     @test parameters.predictor == ["x"]
     @test ismissing(only(parameters.time))

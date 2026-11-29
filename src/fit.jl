@@ -25,10 +25,11 @@ function REMLAdapter(X::AbstractMatrix, forms::AbstractVector{<:StatsModels.Form
     return REMLAdapter(X, fixed, random, components)
 end
 
-# The term owns these methods. Unfold calls this hook after assembling its matrix.
-StatsModels.modelmatrix(::PenalizedSplineTerm, X::AbstractMatrix, forms) =
+# Unfold's fit! calls this hook right before the solver; `modelmatrix(uf)` stays a plain matrix.
+# The second method keeps a model with several pspl terms from wrapping the matrix twice.
+Unfold.prepare_solver_matrix(::PenalizedSplineTerm, X::AbstractMatrix, forms) =
     REMLAdapter(X, forms)
-StatsModels.modelmatrix(::PenalizedSplineTerm, X::REMLAdapter, forms) = X
+Unfold.prepare_solver_matrix(::PenalizedSplineTerm, X::REMLAdapter, forms) = X
 
 # Keep Unfold's normal dimension checks, row alignment and prediction operations.
 Base.size(adapter::REMLAdapter) = size(adapter.X)
@@ -38,12 +39,6 @@ function Base.getindex(adapter::REMLAdapter, rows::AbstractVector, ::Colon)
 end
 Base.Matrix(adapter::REMLAdapter) = Matrix(adapter.X)
 Base.Matrix{T}(adapter::REMLAdapter) where {T} = Matrix{T}(adapter.X)
-
-Unfold.predict(adapter::REMLAdapter, coefficients::AbstractMatrix) =
-    Unfold.predict(adapter.X, coefficients)
-Unfold.predict(adapter::REMLAdapter{Tx}, coefficients::AbstractArray{Tc,3}) where
-    {Tx<:Union{Missing,Number},Tc<:Union{Missing,Number}} =
-    Unfold.predict(adapter.X, coefficients)
 
 Unfold.solver_default(adapter::REMLAdapter, data::AbstractMatrix; kwargs...) =
     solve_reml(adapter, data)

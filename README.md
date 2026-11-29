@@ -44,7 +44,7 @@ The numerical code is reused from [Penalized-Splines](https://github.com/Mango-W
 
 1. **Construct:** `pspl(x, k)` declares a spline term. Its `modelcols` method constructs $B_j,S_j$ and prepares the unpenalized columns $X_{0,j}$ and penalized columns $Z_j$.
 2. **Assemble:** Unfold combines these columns with ordinary predictors and, for continuous data, applies its existing time expansion.
-3. **Fit:** `modelmatrix(model)` wraps the assembled matrix in a `REMLAdapter` that identifies $X_f,Z_1,\ldots,Z_m$. `Unfold.fit` dispatches to the REML solver for that adapter.
+3. **Fit:** right before the solver, `fit!` calls `Unfold.prepare_solver_matrix`, which wraps the assembled matrix in a `REMLAdapter` that identifies $X_f,Z_1,\ldots,Z_m$. `Unfold.fit` dispatches to the REML solver for that adapter.
 4. **Return:** coefficients are stored in Unfold's column order for native `predict` and `coeftable`. `smoothing_parameters` returns each fitted $\lambda_j=\sigma^2/r_j^2$ and its variance estimates.
 
 By default, `pspl` uses the same knot convention as Unfold’s `spl`: quantile breakpoints with repeated endpoints. Training knots, centering and coefficient transformations are retained for new-data prediction. The number of predictors is determined by the formula. Supplied full knot vectors can be used with `pspl(:x, k; knots=...)` in programmatically constructed formulas.

@@ -8,7 +8,12 @@ import Unfold
     data = zeros(1, 1, size(events, 1))
     formula = @formula(0 ~ 1 + pspl(x1, 5) + pspl(x2, 5))
     model = Unfold.fit(Unfold.UnfoldModel, formula, events, data, [0.0]; fit=false)
-    adapter = only(Unfold.modelmatrix(model))
+    X = only(Unfold.modelmatrix(model))
+    adapter = Unfold.prepare_solver_matrix(Unfold.formulas(model), X)
+
+    # modelmatrix stays a plain matrix; only the solver sees the adapter.
+    @test !(X isa UnfoldPenalizedSplines.REMLAdapter)
+    @test adapter.X === X
 
     # The intercept and each spline's linear part stay unpenalized.
     # Each five-function spline contributes three penalized columns of its own.
