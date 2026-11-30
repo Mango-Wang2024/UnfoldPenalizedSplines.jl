@@ -6,7 +6,7 @@ makedocs(;
     format=Documenter.HTML(; inventory_version="1.0.0"),
     pages=[
         "Home" => "index.md",
-        "Tutorials" => ["Penalized splines for EEG" => "tutorials/erp_effects.md"],
-        "How-to" => ["Adjust spline smoothing" => "howto/adjust_spline_smoothing.md"],
+        "Tutorials" => ["Penalized non-linear splines" => "tutorials/erp_effects.md"],
+        "HowTo" => ["Change the smoothing strength" => "howto/adjust_spline_smoothing.md"],
     ],
 )
