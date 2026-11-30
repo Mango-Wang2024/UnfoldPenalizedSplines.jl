@@ -3,28 +3,32 @@ using LinearAlgebra, MixedModels, StatsModels
 export build_model, fit_reml, predict_response
 include("SharedVariance.jl")
 
-"""Native dense ReMat for each smooth, with one tied diagonal variance per component."""
+"""Native dense ReMat for each smooth, with one tied diagonal variance per component.
+
+The matrices go straight into MixedModels' `FeTerm` and `ReMat` containers. Only a
+small formula with one intercept term per smooth is schematized, to supply the
+grouping terms. A formula naming every penalized column would make Julia compile a
+table type with one field per column, which takes minutes for EEG-sized models."""
 function build_model_terms(y,Xf,Z_blocks)
     n,p=size(Xf)
-    fixed_names=Symbol.("fixed_".*string.(1:p))
-    entries=Pair{Symbol,Any}[:response=>y]
-    append!(entries,[key=>Xf[:,j] for (j,key) in enumerate(fixed_names)])
-    fixed=foldl(+,term.(fixed_names);init=term(0))
-    random_terms=Any[]
-    for (j,Z) in enumerate(Z_blocks)
-        group=Symbol("smooth_"*lpad(string(j),length(string(length(Z_blocks))),'0'))
-        push!(entries,group=>fill("spline",n))
-        columns=Symbol.("z"*string(j)*"_".*string.(1:size(Z,2)))
-        append!(entries,[key=>Z[:,k] for (k,key) in enumerate(columns)])
-        lhs=foldl(+,term.(columns);init=term(0))
-        push!(random_terms,lhs|term(group))
+    fixed_names="fixed_".*string.(1:p)
+    groups=[Symbol("smooth_"*lpad(string(j),length(string(length(Z_blocks))),'0')) for j in eachindex(Z_blocks)]
+    tbl=NamedTuple{(:response,groups...)}((y,(fill("spline",n) for _ in groups)...))
+    random_terms=[term(1)|term(g) for g in groups]
+    form=MixedModels.schematize(FormulaTerm(term(:response),term(1)+sum(random_terms)),tbl,Dict{Symbol,Any}())
+    grouping=Dict(t.rhs.sym=>t.rhs for t in form.rhs if t isa MixedModels.RandomEffectsTerm)
+    reterms=map(enumerate(Z_blocks)) do (j,Z)
+        S=size(Z,2)
+        z=Matrix{Float64}(transpose(Z))
+        refs=ones(Int32,n)
+        positions=reshape(1:S^2,S,S)
+        inds=[positions[i,k] for k in 1:S for i in k:S]
+        native=MixedModels.ReMat{Float64,S}(grouping[groups[j]],refs,["spline"],
+            "z".*string(j).*"_".*string.(1:S),z,z,LowerTriangular(Matrix{Float64}(I,S,S)),
+            inds,MixedModels.adjA(refs,z),Matrix{Float64}(undef,S,1))
+        SharedVarianceTerm(native)
     end
-    tbl=NamedTuple{Tuple(first.(entries))}(Tuple(last.(entries)))
-    formula=FormulaTerm(term(:response),fixed+sum(random_terms))
-    form=MixedModels.schematize(formula,tbl,Dict{Symbol,Any}())
-    _,design=StatsModels.modelcols(form,tbl)
-    reterms=[SharedVarianceTerm(t) for t in design if t isa MixedModels.ReMat]
-    feterm=MixedModels.FeTerm(Xf,String.(fixed_names))
+    feterm=MixedModels.FeTerm(Xf,fixed_names)
     group_names=[MixedModels.fname(t) for t in reterms]
     return (;feterm,reterms,form,group_names)
 end
