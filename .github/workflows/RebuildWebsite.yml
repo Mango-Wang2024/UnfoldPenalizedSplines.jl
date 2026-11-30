@@ -1,0 +1,28 @@
+name: Rebuild UnfoldDocs website
+
+# Starts the UnfoldDocs website build right after every push to main.
+# Needs a repository secret UNFOLDDOCS_TOKEN: a fine-grained personal access
+# token with "Actions: Read and write" on Mango-Wang2024/UnfoldDocs.
+# Without it this job does nothing, and UnfoldDocs' 30-minute check rebuilds instead.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Start the UnfoldDocs build
+        env:
+          GH_TOKEN: ${{ secrets.UNFOLDDOCS_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "UNFOLDDOCS_TOKEN is not set; the UnfoldDocs 30-minute check will rebuild the website."
+            exit 0
+          fi
+          gh workflow run deploy.yml -R Mango-Wang2024/UnfoldDocs
