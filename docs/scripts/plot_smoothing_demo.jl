@@ -3,7 +3,7 @@ using CairoMakie, DataFrames, Serialization, UnfoldMakie
 
 fits = deserialize(ARGS[1])
 design = fits.design
-times = -0.1:0.01:0.5
+times = -0.1:0.02:0.5
 tick_format = "{:.1f}"
 predictor_values = fits.predictor_values
 out = ARGS[2]

@@ -31,28 +31,28 @@ using Unfold, UnfoldSim, UnfoldPenalizedSplines, CairoMakie, UnfoldMakie
 
 ## Simulate EEG with a nonlinear effect
 
-Use 40 distinct values of x₁ to support the 20-function spline basis. Repeat each combination of condition and x₁ value 25 times.
+Use 30 distinct values of x₁ to support the 20-function spline basis. Repeat each combination of condition and x₁ value 15 times.
 
 ```julia
 design = UnfoldSim.RepeatDesign(
     UnfoldSim.SingleSubjectDesign(;
         conditions = Dict(
             :condition => ["car", "face"],
-            :continuous => collect(range(-5, 5; length=40)),
+            :continuous => collect(range(-5, 5; length=30)),
         ),
         event_order_function = UnfoldSim.shuffle,
     ),
-    25,
+    15,
 )
 ```
 
 Define the three ERP components. P1 has a fixed amplitude, N1 depends on the condition, and P3 has the nonlinear amplitude 5 + x₁ + 0.2x₁².
 
 ```julia
-p1 = (p100(; sfreq=100), @formula(0 ~ 1), [5], Dict(), 0)
-n1 = (n170(; sfreq=100), @formula(0 ~ 1 + condition), [5, 3], Dict(), 0)
+p1 = (p100(; sfreq=50), @formula(0 ~ 1), [5], Dict(), 0)
+n1 = (n170(; sfreq=50), @formula(0 ~ 1 + condition), [5, 3], Dict(), 0)
 p3 = (
-    p300(; sfreq = 100),
+    p300(; sfreq = 50),
     @formula(0 ~ 1 + continuous + continuous^2),
     [5, 1, 0.2],
     Dict(),
@@ -65,7 +65,7 @@ Simulate the EEG with all three components using the same event design. Generate
 ```julia
 data, evts = UnfoldSim.predef_eeg(
     UnfoldSim.MersenneTwister(1), design, UnfoldSim.LinearModelComponent, [p1, n1, p3];
-    noiselevel=8,
+    noiselevel=8, sfreq=50,
 )
 evts.x1 = evts.continuous
 evts.x2 = rand(UnfoldSim.MersenneTwister(1), size(evts, 1))
@@ -81,11 +81,11 @@ first(evts, 5)
 
 | Row | continuous | condition | latency | x1 | x2 |
 | ---: | ---: | --- | ---: | ---: | ---: |
-| 1 | -1.1538 | face | 62 | -1.1538 | 0.0991 |
-| 2 | -0.8974 | face | 132 | -0.8974 | 0.7020 |
-| 3 | -2.4359 | car | 196 | -2.4359 | 0.5033 |
-| 4 | -1.6667 | car | 249 | -1.6667 | 0.8758 |
-| 5 | -0.3846 | car | 303 | -0.3846 | 0.9535 |
+| 1 | 3.6207 | face | 32 | 3.6207 | 0.0991 |
+| 2 | 3.9655 | face | 67 | 3.9655 | 0.7020 |
+| 3 | -1.5517 | car | 99 | -1.5517 | 0.5033 |
+| 4 | -0.5172 | car | 126 | -0.5172 | 0.8758 |
+| 5 | 1.2069 | car | 153 | 1.2069 | 0.9535 |
 
 ## Fit the spline models
 
@@ -93,7 +93,7 @@ Fit both models over the same window, from −100 to +500 ms relative to each ev
 
 ```julia
 formula = @formula(0 ~ 1 + pspl(x1, 20) + pspl(x2, 20))
-basis = firbasis(τ=(-0.1, 0.5), sfreq=100; interpolate=false)
+basis = firbasis(τ=(-0.1, 0.5), sfreq=50; interpolate=false)
 
 unpenalized = Unfold.fit(UnfoldModel, formula, evts, data, basis;
                          solver=(X, y) -> Unfold.solver_default(X.X, y))
