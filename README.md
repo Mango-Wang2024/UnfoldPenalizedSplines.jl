@@ -1,6 +1,6 @@
 # UnfoldPenalizedSplines.jl
 
-A standalone companion package for additive penalized splines in [Unfold.jl](https://github.com/unfoldtoolbox/Unfold.jl). Use `Unfold.fit(...)` with the pinned Unfold fork to estimate a cubic spline and REML smoothing strength for each predictor.
+A standalone companion package for additive penalized splines in [Unfold.jl](https://github.com/unfoldtoolbox/Unfold.jl). Use `Unfold.fit(...)` with the pinned Unfold fork to estimate a cubic spline for each predictor, with smoothing strengths chosen by REML. In continuous models the spline is also smoothed across time by default.
 
 ## Files
 
@@ -12,7 +12,8 @@ The spline construction is reused from [Penalized-Splines](https://github.com/Ma
 | --- | --- |
 | [BSpline.jl](src/BSpline.jl) | Constructs and centers $B,S$ (reused). |
 | [ModelInputs.jl](src/ModelInputs.jl) | Prepares $X_0,Z$ from $B,S$ (reused). |
-| [REML.jl](src/REML.jl) | Estimates coefficients and one smoothing strength per spline through REML, from $X^\top X$, $X^\top y$ and $y^\top y$. |
+| [TimeSmoothing.jl](src/TimeSmoothing.jl) | Splits a time-expanded spline into t2 blocks with a second-difference penalty across lags. |
+| [REML.jl](src/REML.jl) | Estimates coefficients and one smoothing strength per penalized block through REML, from $X^\top X$, $X^\top y$ and $y^\top y$. |
 
 ### 🟩 Unfold integration
 
@@ -29,6 +30,7 @@ The spline construction is reused from [Penalized-Splines](https://github.com/Ma
 | [two_predictors.jl](examples/two_predictors.jl) | Runs the two-predictor example. |
 | [training.csv](examples/data/training.csv) | 200 observations for fitting. |
 | [prediction_grid.csv](examples/data/prediction_grid.csv) | 961 points for evaluating predictions. |
+| [time_smoothing.csv](examples/data/time_smoothing.csv) | 150 events × 13 lags and mgcv's fitted values, for the t2 test. |
 
 ### 🟪 Results and package setup
 
@@ -43,13 +45,27 @@ The spline construction is reused from [Penalized-Splines](https://github.com/Ma
 
 1. **Construct:** `pspl(x, k)` declares a spline term. Its `modelcols` method constructs $B_j,S_j$ and prepares the unpenalized columns $X_{0,j}$ and penalized columns $Z_j$.
 2. **Assemble:** Unfold combines these columns with ordinary predictors and, for continuous data, applies its existing time expansion.
-3. **Fit:** right before the solver, `fit!` calls `Unfold.prepare_solver_matrix`, which wraps the assembled matrix in a `REMLAdapter` that identifies $X_f,Z_1,\ldots,Z_m$. `Unfold.fit` dispatches to the REML solver for that adapter.
-4. **Solve:** the solver computes $X^\top X$ once, from the sparse time-expanded matrix, and shares it across channels and epoched time points. Each channel only adds $X^\top y$ and $y^\top y$.
+3. **Fit:** right before the solver, `fit!` calls `Unfold.prepare_solver_matrix`, which wraps the assembled matrix in a `REMLAdapter` that identifies $X_f,Z_1,\ldots,Z_m$. For time smoothing it also holds a sparse transform $T$ that reparametrizes each spline's lag columns. `Unfold.fit` dispatches to the REML solver for that adapter.
+4. **Solve:** the solver computes $X^\top X$ once, from the sparse time-expanded matrix, and shares it across channels and epoched time points. It fits $XT$ from $T^\top X^\top XT$ and $T^\top X^\top y$, so the dense $XT$ is never formed. Each channel only adds $X^\top y$ and $y^\top y$.
 5. **Return:** coefficients are stored in Unfold's column order for native `predict` and `coeftable`. `smoothing_parameters` returns each fitted $\lambda_j=\sigma^2/r_j^2$ and its variance estimates.
 
 By default, `pspl` uses the same knot convention as Unfold’s `spl`: quantile breakpoints with repeated endpoints. Training knots, centering and coefficient transformations are retained for new-data prediction. The number of predictors is determined by the formula. Supplied full knot vectors can be used with `pspl(:x, k; knots=...)` in programmatically constructed formulas.
 
-Channels and epoched time points are fitted separately. In continuous models, each spline term has one shared smoothing strength across its time-expanded columns. This applies the predictor-spline penalty; regularization along the TRF time axis is a separate modelling step.
+Channels and epoched time points are fitted separately.
+
+### Smoothing across time
+
+In continuous (time-expanded) models, `pspl(x, k)` also smooths the spline across its lags, as mgcv's `t2(x, lag)` tensor product ([Wood, Scheipl & Faraway 2013](https://doi.org/10.1007/s11222-012-9314-z)) with Unfold's FIR lags and a second-difference penalty. Each spline then has three smoothing strengths, reported by `smoothing_parameters` in its `penalty` column:
+
+| `penalty` | What it smooths |
+| --- | --- |
+| `x` | The curve over predictor values, with a constant or linear time course. |
+| `time` | The linear slope, changing smoothly over time. |
+| `x × time` | The curve, changing smoothly over time. |
+
+The spline's linear slope with a constant or linear time course stays unpenalized. `pspl(x, k, false)` inside `@formula` (or `pspl(:x, k; time=false)`) keeps the earlier mode: one smoothing strength over predictor values, shared by all lags, each lag otherwise free. The intercept is not smoothed. Epoched models fit each time point separately, so `time` has no effect there.
+
+The t2 blocks were checked against mgcv::gamm with the same marginals ([Penalized-Splines time_smoothing](https://github.com/Mango-Wang2024/Penalized-Splines/tree/main/time_smoothing)): smoothing strengths agree within 6 × 10⁻⁷ and fitted values within 3 × 10⁻⁸.
 
 ## Example
 
@@ -78,6 +94,6 @@ The [Penalized non-linear splines tutorial](https://mango-wang2024.github.io/Unf
 
 ## Dependencies and sources
 
-The fitter uses BSplineKit 0.19.3 and NLopt. Its REML criterion and optimizer settings are those of MixedModels.jl 5.9 ([Bates et al. 2015](https://doi.org/10.18637/jss.v067.i01)), which the research project uses. The project uses the [Unfold fork’s default branch](https://github.com/Mango-Wang2024/Unfold.jl) for adapter dispatch. R supplies the saved reference comparisons.
+The fitter uses BSplineKit 0.19.3 and NLopt. Its REML criterion, optimizer (NEWUOA) and tolerances are those of MixedModels.jl 5.9 ([Bates et al. 2015](https://doi.org/10.18637/jss.v067.i01)), which the research project uses. Unlike MixedModels, it optimizes the logarithm of each block's relative scale after rescaling each block's columns to unit root mean square, as nlme and mgcv's t2 do; the t2 blocks need θ values orders of magnitude apart, and NEWUOA on θ itself stalls there. The project uses the [Unfold fork’s default branch](https://github.com/Mango-Wang2024/Unfold.jl) for adapter dispatch. R supplies the saved reference comparisons.
 
 Sources: [StatsModels formula extensions](https://juliastats.org/StatsModels.jl/stable/internals/#Extending-@formula-syntax), [Unfold spline terms](https://github.com/unfoldtoolbox/Unfold.jl/blob/ce1c795faf5968dc623e015fb25af03954e61047/ext/UnfoldBSplineKitExt/splinepredictors.jl), [Unfold custom solver interface](https://github.com/unfoldtoolbox/Unfold.jl/blob/ce1c795faf5968dc623e015fb25af03954e61047/src/fit.jl), and [mgcv smooth-to-random preparation](https://stat.ethz.ch/R-manual/R-devel/library/mgcv/html/smooth2random.html).

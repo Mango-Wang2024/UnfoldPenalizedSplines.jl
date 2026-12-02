@@ -2,37 +2,48 @@ mutable struct PenalizedSplineTerm{T} <: StatsModels.AbstractTerm
     term::T
     k::Int
     knots::Union{Nothing,Vector{Float64}}
+    time::Bool
     basis::Union{Nothing,NamedTuple}
     prepared::Union{Nothing,NamedTuple}
 end
 
 """
     pspl(x, k)
-    pspl(:x, k; knots=nothing)
+    pspl(x, k, false)
+    pspl(:x, k; knots=nothing, time=true)
 
 Cubic B-spline with quantile breakpoints and an integrated squared-second-derivative penalty.
 Use `pspl(x, k)` inside `@formula`. The symbol form supports supplied full knots
 when constructing a formula programmatically.
+
+In a continuous (time-expanded) model, `time=true` also smooths the spline's effect
+across the time-basis columns (the lags), as a t2 tensor product with three smoothing
+strengths. `time=false` keeps one smoothing strength over predictor values only, with
+each lag free. `@formula` does not accept keywords, so write `pspl(x, k, false)` there.
+Epoched models fit each time point separately, so `time` has no effect there.
 """
-function pspl(t::StatsModels.AbstractTerm, k::Integer; knots=nothing)
+function pspl(t::StatsModels.AbstractTerm, k::Integer; knots=nothing, time::Bool=true)
     supplied = isnothing(knots) ? nothing : Float64.(collect(knots))
     isnothing(supplied) || length(supplied) == k + 4 ||
         throw(ArgumentError("A cubic spline with k basis functions needs k + 4 full knots"))
-    return PenalizedSplineTerm(t, Int(k), supplied, nothing, nothing)
+    return PenalizedSplineTerm(t, Int(k), supplied, time, nothing, nothing)
 end
 pspl(t::Symbol, k::Integer; kwargs...) = pspl(term(t), k; kwargs...)
 
 function StatsModels.apply_schema(
     t::StatsModels.FunctionTerm{typeof(pspl)}, sch::StatsModels.Schema, Mod::Type,
 )
-    return StatsModels.apply_schema(pspl(t.args[1], Int(t.args[2].n)), sch, Mod)
+    length(t.args) in (2, 3) ||
+        throw(ArgumentError("Use pspl(x, k) or pspl(x, k, false) inside @formula"))
+    time = length(t.args) == 3 ? Bool(t.args[3].n) : true
+    return StatsModels.apply_schema(pspl(t.args[1], Int(t.args[2].n); time), sch, Mod)
 end
 
 function StatsModels.apply_schema(t::PenalizedSplineTerm, sch::StatsModels.Schema, Mod::Type)
     predictor = StatsModels.apply_schema(t.term, sch, Mod)
     predictor isa StatsModels.ContinuousTerm ||
         throw(ArgumentError("pspl requires a continuous predictor"))
-    return PenalizedSplineTerm(predictor, t.k, t.knots, t.basis, t.prepared)
+    return PenalizedSplineTerm(predictor, t.k, t.knots, t.time, t.basis, t.prepared)
 end
 
 function StatsModels.modelcols(t::PenalizedSplineTerm, data::NamedTuple)
@@ -57,7 +68,8 @@ function StatsModels.coefnames(t::PenalizedSplineTerm)
     prefix = "pspl($(only(StatsModels.termvars(t))),$(t.k))"
     return vcat(prefix * ".fixed", [prefix * ".penalized[$j]" for j in 1:t.k-2])
 end
-Base.show(io::IO, t::PenalizedSplineTerm) = print(io, "pspl($(t.term), $(t.k))")
+Base.show(io::IO, t::PenalizedSplineTerm) =
+    print(io, "pspl($(t.term), $(t.k)", t.time ? "" : ", false", ")")
 
 spline_terms(t::PenalizedSplineTerm) = [t]
 spline_terms(t::StatsModels.MatrixTerm) = reduce(vcat, spline_terms.(t.terms); init=PenalizedSplineTerm[])

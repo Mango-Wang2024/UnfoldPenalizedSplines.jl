@@ -1,4 +1,5 @@
 using DataFrames: DataFrame
+using LinearAlgebra: I
 using StatsModels: @formula
 import Unfold
 
@@ -20,6 +21,9 @@ import Unfold
     @test adapter isa UnfoldPenalizedSplines.REMLAdapter
     @test size(adapter.X) == (12, 9)
     @test adapter.components == ["x1", "x2"]
+    # Epoched models have no time-expanded columns, so nothing is smoothed over time.
+    @test adapter.penalties == ["x", "x"]
+    @test adapter.transform == I
     @test adapter.fixed == [1, 2, 6]
     @test adapter.random == [collect(3:5), collect(7:9)]
 end
