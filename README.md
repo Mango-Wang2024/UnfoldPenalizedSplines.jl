@@ -4,16 +4,15 @@ A standalone companion package for additive penalized splines in [Unfold.jl](htt
 
 ## Files
 
-The numerical code is reused from [Penalized-Splines](https://github.com/Mango-Wang2024/Penalized-Splines/tree/4d8d6e2159bd7a571f32de7b0561f8482f6cf5f4). The integration code connects these calculations to Unfold's formulas, fitting and prediction.
+The spline construction is reused from [Penalized-Splines](https://github.com/Mango-Wang2024/Penalized-Splines/tree/4d8d6e2159bd7a571f32de7b0561f8482f6cf5f4). The REML fitter works from cross-products, so it never copies the data rows. The integration code connects these calculations to Unfold's formulas, fitting and prediction.
 
-### 🟦 Reused numerical code
+### 🟦 Numerical code
 
 | File | Purpose |
 | --- | --- |
-| [BSpline.jl](src/BSpline.jl) | Constructs and centers $B,S$. |
-| [ModelInputs.jl](src/ModelInputs.jl) | Prepares $X_0,Z$ from $B,S$. |
-| [SharedVariance.jl](src/SharedVariance.jl) | Sets one shared variance per spline. |
-| [SplineFit.jl](src/SplineFit.jl) | Estimates coefficients and smoothing strengths through REML. |
+| [BSpline.jl](src/BSpline.jl) | Constructs and centers $B,S$ (reused). |
+| [ModelInputs.jl](src/ModelInputs.jl) | Prepares $X_0,Z$ from $B,S$ (reused). |
+| [REML.jl](src/REML.jl) | Estimates coefficients and one smoothing strength per spline through REML, from $X^\top X$, $X^\top y$ and $y^\top y$. |
 
 ### 🟩 Unfold integration
 
@@ -45,7 +44,8 @@ The numerical code is reused from [Penalized-Splines](https://github.com/Mango-W
 1. **Construct:** `pspl(x, k)` declares a spline term. Its `modelcols` method constructs $B_j,S_j$ and prepares the unpenalized columns $X_{0,j}$ and penalized columns $Z_j$.
 2. **Assemble:** Unfold combines these columns with ordinary predictors and, for continuous data, applies its existing time expansion.
 3. **Fit:** right before the solver, `fit!` calls `Unfold.prepare_solver_matrix`, which wraps the assembled matrix in a `REMLAdapter` that identifies $X_f,Z_1,\ldots,Z_m$. `Unfold.fit` dispatches to the REML solver for that adapter.
-4. **Return:** coefficients are stored in Unfold's column order for native `predict` and `coeftable`. `smoothing_parameters` returns each fitted $\lambda_j=\sigma^2/r_j^2$ and its variance estimates.
+4. **Solve:** the solver computes $X^\top X$ once, from the sparse time-expanded matrix, and shares it across channels and epoched time points. Each channel only adds $X^\top y$ and $y^\top y$.
+5. **Return:** coefficients are stored in Unfold's column order for native `predict` and `coeftable`. `smoothing_parameters` returns each fitted $\lambda_j=\sigma^2/r_j^2$ and its variance estimates.
 
 By default, `pspl` uses the same knot convention as Unfold’s `spl`: quantile breakpoints with repeated endpoints. Training knots, centering and coefficient transformations are retained for new-data prediction. The number of predictors is determined by the formula. Supplied full knot vectors can be used with `pspl(:x, k; knots=...)` in programmatically constructed formulas.
 
@@ -78,6 +78,6 @@ The [Penalized non-linear splines tutorial](https://mango-wang2024.github.io/Unf
 
 ## Dependencies and sources
 
-The fitter uses BSplineKit 0.19.3 and MixedModels 5.9.0. The project uses the [Unfold fork’s default branch](https://github.com/Mango-Wang2024/Unfold.jl) for adapter dispatch. R supplies the saved reference comparisons.
+The fitter uses BSplineKit 0.19.3 and NLopt. Its REML criterion and optimizer settings are those of MixedModels.jl 5.9 ([Bates et al. 2015](https://doi.org/10.18637/jss.v067.i01)), which the research project uses. The project uses the [Unfold fork’s default branch](https://github.com/Mango-Wang2024/Unfold.jl) for adapter dispatch. R supplies the saved reference comparisons.
 
 Sources: [StatsModels formula extensions](https://juliastats.org/StatsModels.jl/stable/internals/#Extending-@formula-syntax), [Unfold spline terms](https://github.com/unfoldtoolbox/Unfold.jl/blob/ce1c795faf5968dc623e015fb25af03954e61047/ext/UnfoldBSplineKitExt/splinepredictors.jl), [Unfold custom solver interface](https://github.com/unfoldtoolbox/Unfold.jl/blob/ce1c795faf5968dc623e015fb25af03954e61047/src/fit.jl), and [mgcv smooth-to-random preparation](https://stat.ethz.ch/R-manual/R-devel/library/mgcv/html/smooth2random.html).

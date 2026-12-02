@@ -47,26 +47,22 @@ Unfold.solver_default(adapter::REMLAdapter, data::AbstractArray{T,3}; kwargs...)
 
 function solve_reml(adapter::REMLAdapter, data::AbstractArray{T,N}) where {T,N}
     X = adapter.X
-    Xf = Matrix{Float64}(X[:, adapter.fixed])
-    Zs = [Matrix{Float64}(X[:, columns]) for columns in adapter.random]
+    # REML needs only X'X, X'y and y'y. X'X is computed once, from the sparse X of a
+    # continuous model, and shared by every channel and epoched time point.
+    crossproducts = REML.CrossProducts(X' * X, size(X, 1), adapter.fixed, adapter.random)
     channels = size(data, 1)
     times = N == 3 ? size(data, 2) : 1
     shape = N == 3 ? (channels, times, size(X, 2)) : (channels, size(X, 2))
     coefficients = zeros(Float64, shape)
     fits = Matrix{NamedTuple}(undef, channels, times)
     for ch in 1:channels, t in 1:times
-        y = N == 3 ? view(data, ch, t, :) : view(data, ch, :)
-        fitted = SplineFit.fit_reml(y, Xf, Zs)
-        # Match Unfold's column order for native prediction and coefficient tables.
-        combined = zeros(size(X, 2))
-        combined[adapter.fixed] = fitted.b
-        for (columns, tau) in zip(adapter.random, fitted.tau)
-            combined[columns] = tau
-        end
+        y = Vector{Float64}(N == 3 ? view(data, ch, t, :) : view(data, ch, :))
+        # Coefficients come back in Unfold's column order, for its predict and coeftable.
+        fitted = REML.fit_reml(crossproducts, X' * y, dot(y, y))
         if N == 3
-            coefficients[ch, t, :] = combined
+            coefficients[ch, t, :] = fitted.coef
         else
-            coefficients[ch, :] = combined
+            coefficients[ch, :] = fitted.coef
         end
         fits[ch, t] = (; lambda=fitted.lambda, r2=fitted.r2, sigma2=fitted.sigma2,
                         objective=fitted.objective, status=fitted.status)

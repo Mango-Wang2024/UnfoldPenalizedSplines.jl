@@ -3,10 +3,10 @@ module UnfoldPenalizedSplines
 using DataFrames, LinearAlgebra, StatsModels
 import Unfold
 
-# Reuse the research project's spline construction and MixedModels fitter.
+# Spline construction (from the research project) and the REML fitter.
 include("BSpline.jl")
 include("ModelInputs.jl")
-include("SplineFit.jl")
+include("REML.jl")
 using .BSplineBasis
 using .ModelInputs: prepare_inputs
 
