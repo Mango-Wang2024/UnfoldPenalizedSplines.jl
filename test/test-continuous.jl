@@ -12,8 +12,8 @@ import Unfold
         data[1, onset:(onset + 2)] .+= sin(x) .* waveform
     end
 
-    # By default the spline is also smoothed across its three response lags (t2).
-    formula = @formula(0 ~ 1 + pspl(x, 6))
+    # With t2, the spline is also smoothed across its three response lags.
+    formula = @formula(0 ~ 1 + pspl(x, 6, true))
     basis = Unfold.firbasis(τ=(0.0, 0.02), sfreq=100; interpolate=false)
     model = Unfold.fit(Unfold.UnfoldModel, formula, events, data, basis)
     X = Unfold.modelmatrix(model)
@@ -30,8 +30,8 @@ import Unfold
     @test curve.time ≈ [0.0, 0.01, 0.02]
     @test curve.yhat ≈ sin(1.0) .* waveform atol=0.1
 
-    # time=false: one smoothing strength shared by the three lags.
-    flat = Unfold.fit(Unfold.UnfoldModel, @formula(0 ~ 1 + pspl(x, 6, false)), events, data, basis)
+    # Default: one smoothing strength shared by the three lags.
+    flat = Unfold.fit(Unfold.UnfoldModel, @formula(0 ~ 1 + pspl(x, 6)), events, data, basis)
     @test smoothing_parameters(flat).penalty == ["x"]
     @test Unfold.effects(Dict(:x => [1.0]), flat).yhat ≈ sin(1.0) .* waveform atol=0.1
 end

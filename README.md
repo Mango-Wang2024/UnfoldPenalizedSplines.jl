@@ -1,6 +1,6 @@
 # UnfoldPenalizedSplines.jl
 
-A standalone companion package for additive penalized splines in [Unfold.jl](https://github.com/unfoldtoolbox/Unfold.jl). Use `Unfold.fit(...)` with the pinned Unfold fork to estimate a cubic spline for each predictor, with smoothing strengths chosen by REML. In continuous models the spline is also smoothed across time by default.
+A standalone companion package for additive penalized splines in [Unfold.jl](https://github.com/unfoldtoolbox/Unfold.jl). Use `Unfold.fit(...)` with the pinned Unfold fork to estimate a cubic spline for each predictor, with smoothing strengths chosen by REML. In continuous models the spline can also be smoothed across time (t2).
 
 ## Files
 
@@ -55,7 +55,7 @@ Channels and epoched time points are fitted separately.
 
 ### Smoothing across time
 
-In continuous (time-expanded) models, `pspl(x, k)` also smooths the spline across its lags, as mgcv's `t2(x, lag)` tensor product ([Wood, Scheipl & Faraway 2013](https://doi.org/10.1007/s11222-012-9314-z)) with Unfold's FIR lags and a second-difference penalty. Each spline then has three smoothing strengths, reported by `smoothing_parameters` in its `penalty` column:
+By default, `pspl(x, k)` has one smoothing strength over predictor values, shared by all lags; each lag is otherwise free. In continuous (time-expanded) models, `pspl(x, k, true)` inside `@formula` (or `pspl(:x, k; time=true)`) also smooths the spline across its lags, as mgcv's `t2(x, lag)` tensor product ([Wood, Scheipl & Faraway 2013](https://doi.org/10.1007/s11222-012-9314-z)) with Unfold's FIR lags and a second-difference penalty. Each spline then has three smoothing strengths, reported by `smoothing_parameters` in its `penalty` column:
 
 | `penalty` | What it smooths |
 | --- | --- |
@@ -63,9 +63,9 @@ In continuous (time-expanded) models, `pspl(x, k)` also smooths the spline acros
 | `time` | The linear slope, changing smoothly over time. |
 | `x × time` | The curve, changing smoothly over time. |
 
-The spline's linear slope with a constant or linear time course stays unpenalized. `pspl(x, k, false)` inside `@formula` (or `pspl(:x, k; time=false)`) keeps the earlier mode: one smoothing strength over predictor values, shared by all lags, each lag otherwise free. The intercept is not smoothed. Epoched models fit each time point separately, so `time` has no effect there.
+The spline's linear slope with a constant or linear time course stays unpenalized. The intercept is not smoothed. Epoched models fit each time point separately, so `time` has no effect there.
 
-The t2 blocks were checked against mgcv::gamm with the same marginals ([Penalized-Splines time_smoothing](https://github.com/Mango-Wang2024/Penalized-Splines/tree/main/time_smoothing)): with default knots, smoothing strengths agree within 7.7 × 10⁻⁶ and fitted values within 4.2 × 10⁻⁷.
+The t2 blocks were checked against mgcv::gamm with the same marginals ([Penalized-Splines time_smoothing](https://github.com/Mango-Wang2024/Penalized-Splines/tree/main/time_smoothing)): with the default knots, smoothing strengths agree within 7.7 × 10⁻⁶ and fitted values within 4.2 × 10⁻⁷.
 
 ## Example
 

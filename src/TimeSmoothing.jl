@@ -29,7 +29,8 @@ Each returned block has an identity penalty and its own smoothing strength.
 function t2_split(index::AbstractMatrix{<:Integer})
     nx, L = size(index)
     nx >= 2 || throw(ArgumentError("The spline needs at least one penalized column"))
-    L >= 3 || throw(ArgumentError("Time smoothing needs at least three time-basis columns; use time=false"))
+    L >= 3 || throw(ArgumentError(
+        "Time smoothing needs at least three time-basis columns; use pspl(x, k) without it"))
     D = diff(Matrix(1.0I, L, L); dims=1)
     D = diff(D; dims=1)
     time = prepare_inputs(Matrix(1.0I, L, L), D' * D)

@@ -14,7 +14,7 @@ import Unfold
     events = DataFrame(x=long.x[1:L:end], latency=1 .+ L .* (0:size(long, 1) ÷ L - 1))
     basis = Unfold.firbasis(τ=(0.0, (L - 1) / 100), sfreq=100; interpolate=false)
     # Default knots (quantile breakpoints), as mgcv was given.
-    formula = FormulaTerm(term(0), term(1) + pspl(:x, 8))
+    formula = FormulaTerm(term(0), term(1) + pspl(:x, 8; time=true))
     model = Unfold.fit(Unfold.UnfoldModel, formula, events, reshape(long.y, 1, :), basis)
 
     # mgcv::gamm with t2(x, lag) (time_smoothing/outputs/r_reference), its lambdas
@@ -29,7 +29,7 @@ import Unfold
     @test maximum(abs, X * Unfold.coef(model)[1, :] - long.mgcv_fitted) < 1e-6
 end
 
-@testset "t2 blocks and the time=false mode" begin
+@testset "t2 blocks and the default mode" begin
     events = DataFrame(x=range(-2, 2; length=30), latency=1:4:117)
     data = zeros(1, 125)
     basis = Unfold.firbasis(τ=(0.0, 0.03), sfreq=100; interpolate=false)
@@ -38,7 +38,7 @@ end
     end
 
     # Columns: 4 intercept lags, then 5 spline columns × 4 lags (fixed column first).
-    smooth = adapter(@formula(0 ~ 1 + pspl(x, 6)))
+    smooth = adapter(@formula(0 ~ 1 + pspl(x, 6, true)))
     @test smooth.penalties == ["x", "time", "x × time"]
     @test smooth.components == ["x", "x", "x"]
     # Unpenalized: the intercept lags and the linear column's constant and linear trend over time.
@@ -48,14 +48,14 @@ end
     @test smooth.transform[1:4, :] == Matrix(I, 4, 24)[1:4, :]
     @test smooth.transform[5:8, 9:24] == zeros(4, 16)
 
-    # time=false keeps one strength per spline and leaves the columns as they are.
-    flat = adapter(@formula(0 ~ 1 + pspl(x, 6, false)))
+    # The default keeps one strength per spline and leaves the columns as they are.
+    flat = adapter(@formula(0 ~ 1 + pspl(x, 6)))
     @test flat.penalties == ["x"]
     @test flat.random == [collect(9:24)]
     @test flat.transform == I
 
     # Three lags are the minimum for a second-difference penalty.
     short = Unfold.firbasis(τ=(0.0, 0.01), sfreq=100; interpolate=false)
-    model = Unfold.fit(Unfold.UnfoldModel, @formula(0 ~ 1 + pspl(x, 6)), events, data, short; fit=false)
+    model = Unfold.fit(Unfold.UnfoldModel, @formula(0 ~ 1 + pspl(x, 6, true)), events, data, short; fit=false)
     @test_throws ArgumentError Unfold.prepare_solver_matrix(Unfold.formulas(model), Unfold.modelmatrix(model))
 end

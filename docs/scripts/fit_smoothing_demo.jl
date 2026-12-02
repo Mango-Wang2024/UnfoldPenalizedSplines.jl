@@ -16,7 +16,7 @@ function smoothing_fits(model, data;
 
     lambda = smoothing_parameters(model).lambda
     length(lambda) == 2 ||
-        error("The demo varies one smoothing strength per spline: fit with pspl(x, k, false)")
+        error("The demo varies one smoothing strength per spline: fit with pspl(x, k), without time smoothing")
     factors = [0.0, 0.001, 0.01, 0.1, 1.0, 10.0, 100.0, 1000.0]
     coefficients = Vector{Float64}[]
     for a in factors, b in factors
