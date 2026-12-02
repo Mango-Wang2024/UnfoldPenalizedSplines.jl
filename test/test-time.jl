@@ -13,17 +13,17 @@ import Unfold
     L = 13
     events = DataFrame(x=long.x[1:L:end], latency=1 .+ L .* (0:size(long, 1) ÷ L - 1))
     basis = Unfold.firbasis(τ=(0.0, (L - 1) / 100), sfreq=100; interpolate=false)
-    knots = range(-4.4, 4.4; length=12)
-    formula = FormulaTerm(term(0), term(1) + pspl(:x, 8; knots))
+    # Default knots (quantile breakpoints), as mgcv was given.
+    formula = FormulaTerm(term(0), term(1) + pspl(:x, 8))
     model = Unfold.fit(Unfold.UnfoldModel, formula, events, reshape(long.y, 1, :), basis)
 
     # mgcv::gamm with t2(x, lag) (time_smoothing/outputs/r_reference), its lambdas
     # converted to our block scaling. Parameters use the project's 1e-4 threshold.
     parameters = smoothing_parameters(model)
     @test parameters.penalty == ["x", "time", "x × time"]
-    @test parameters.lambda ≈ [1.25144680448074, 0.298208050526962, 33.1518904329596] rtol=1e-4
-    @test parameters.r2 ≈ [0.189837543339932, 0.796663894765487, 0.00716615504819114] rtol=1e-4
-    @test first(parameters.sigma2) ≈ 0.23757158698323272 rtol=1e-4
+    @test parameters.lambda ≈ [14.5539813075578, 0.481048617219703, 363.975935241362] rtol=1e-4
+    @test parameters.r2 ≈ [0.0163078567205312, 0.49338930282912, 0.000652087731348372] rtol=1e-4
+    @test first(parameters.sigma2) ≈ 0.23734424187694178 rtol=1e-4
     X = Unfold.modelmatrix(model)
     @test size(X, 1) == size(long, 1)
     @test maximum(abs, X * Unfold.coef(model)[1, :] - long.mgcv_fitted) < 1e-6

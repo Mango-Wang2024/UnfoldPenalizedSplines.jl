@@ -65,7 +65,7 @@ In continuous (time-expanded) models, `pspl(x, k)` also smooths the spline acros
 
 The spline's linear slope with a constant or linear time course stays unpenalized. `pspl(x, k, false)` inside `@formula` (or `pspl(:x, k; time=false)`) keeps the earlier mode: one smoothing strength over predictor values, shared by all lags, each lag otherwise free. The intercept is not smoothed. Epoched models fit each time point separately, so `time` has no effect there.
 
-The t2 blocks were checked against mgcv::gamm with the same marginals ([Penalized-Splines time_smoothing](https://github.com/Mango-Wang2024/Penalized-Splines/tree/main/time_smoothing)): smoothing strengths agree within 6 × 10⁻⁷ and fitted values within 3 × 10⁻⁸.
+The t2 blocks were checked against mgcv::gamm with the same marginals ([Penalized-Splines time_smoothing](https://github.com/Mango-Wang2024/Penalized-Splines/tree/main/time_smoothing)): with default knots, smoothing strengths agree within 7.7 × 10⁻⁶ and fitted values within 4.2 × 10⁻⁷.
 
 ## Example
 
