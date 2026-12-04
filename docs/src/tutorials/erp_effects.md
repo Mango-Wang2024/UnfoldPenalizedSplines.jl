@@ -1,6 +1,6 @@
 # Penalized non-linear splines
 
-Use the same spline basis to fit the simulated EEG with and without a smoothing penalty. The penalized fit estimates one smoothing strength per predictor using REML.
+Fit simulated EEG with the same spline basis, with and without a smoothing penalty: first as epoched data, then as continuous data. The penalized fits estimate the smoothing strengths using REML.
 
 ## Setup
 
@@ -87,33 +87,62 @@ first(evts, 5)
 | 4 | -1.6667 | car | 249 | -1.6667 | 0.8758 |
 | 5 | -0.3846 | car | 303 | -0.3846 | 0.9535 |
 
-## Fit unpenalized and penalized splines
+## Define the model
 
-Fit both models over the same window, from −100 to +500 ms relative to each event. Both calls use the Unfold fork installed above. For the unpenalized fit, the solver takes the design matrix `X.X` from the adapter and uses ordinary least squares. The penalized fit passes the adapter through to the REML solver. Both fits use quantile breakpoints, as in Unfold’s `spl`.
+Both data formats use the same formula, fits and plot. For the unpenalized fit, the solver takes the design matrix `X.X` from the adapter and uses ordinary least squares. The penalized fit passes the adapter to the REML solver. Both fits use quantile breakpoints, as in Unfold’s `spl`.
 
 ```julia
 formula = @formula(0 ~ 1 + pspl(x1, 20) + pspl(x2, 20))
-basis = firbasis(τ=(-0.1, 0.5), sfreq=100; interpolate=false)
 
-unpenalized = Unfold.fit(UnfoldModel, formula, evts, data, basis;
-                         solver=(X, y) -> Unfold.solver_default(X.X, y))
-penalized = Unfold.fit(UnfoldModel, formula, evts, data, basis)
+fit_both(args...) = (
+    Unfold.fit(UnfoldModel, args...; solver=(X, y) -> Unfold.solver_default(X.X, y)),
+    Unfold.fit(UnfoldModel, args...),
+)
 ```
 
-## Plot the marginal effects
-
-Predict the EEG at 21 values of x₁ while holding x₂ at 0.5. Each color represents one x₁ value.
+The plot predicts the EEG at 21 values of x₁ while holding x₂ at 0.5. Each color represents one x₁ value.
 
 ```julia
-grid = Dict(:x1 => collect(range(-2, 2; length=21)), :x2 => [0.5])
-panel_order = ["Unpenalized", "Penalized"]
-effects_combined = vcat(
-    effects(grid, unpenalized), effects(grid, penalized);
-    source=:method => panel_order,
-)
-plot_erp!(Figure(size=(900, 400)), effects_combined;
-    mapping=(; y=:yhat, color=:x1, group=:x1 => nonnumeric,
-              col=:method => UnfoldMakie.AlgebraOfGraphics.sorter(panel_order)))
+function plot_effects(unpenalized, penalized)
+    grid = Dict(:x1 => collect(range(-2, 2; length=21)), :x2 => [0.5])
+    panel_order = ["Unpenalized", "Penalized"]
+    effects_combined = vcat(
+        effects(grid, unpenalized), effects(grid, penalized);
+        source=:method => panel_order,
+    )
+    fig = Figure(size=(900, 400))
+    plot_erp!(fig, effects_combined;
+        mapping=(; y=:yhat, color=:x1, group=:x1 => nonnumeric,
+                  col=:method => UnfoldMakie.AlgebraOfGraphics.sorter(panel_order)))
+    return fig
+end
 ```
 
-![Predicted EEG responses across x₁ from the unpenalized fit on the left and the penalized fit on the right, with x₂ held at 0.5](../assets/erp-effects.svg)
+## Epoched EEG
+
+Cut the recording into one epoch per event, from −100 to +500 ms. The last event's window runs past the end of the recording, so `drop_missing_epochs` removes it.
+
+```julia
+data_epochs, times = Unfold.epoch(data=data, tbl=evts, τ=(-0.1, 0.5), sfreq=100)
+evts_epochs, data_epochs = Unfold.drop_missing_epochs(evts, data_epochs)
+
+unpenalized, penalized = fit_both([Any => (formula, times)], evts_epochs, data_epochs)
+plot_effects(unpenalized, penalized)
+```
+
+![Predicted EEG responses across x₁ from the epoched data: unpenalized fit on the left, penalized fit on the right, with x₂ held at 0.5](../assets/erp-effects-epoched.svg)
+
+Each time point is a separate regression, so REML estimates one smoothing strength per spline and time point: `smoothing_parameters(penalized)` has 61 × 2 rows. An epoch also contains the responses to neighbouring events where they overlap.
+
+## Continuous EEG
+
+Fit the whole recording at once with a time-expanded basis over the same window. This separates overlapping responses, and REML estimates one smoothing strength per spline.
+
+```julia
+basis = firbasis(τ=(-0.1, 0.5), sfreq=100; interpolate=false)
+
+unpenalized, penalized = fit_both(formula, evts, data, basis)
+plot_effects(unpenalized, penalized)
+```
+
+![Predicted EEG responses across x₁ from the continuous data: unpenalized fit on the left, penalized fit on the right, with x₂ held at 0.5](../assets/erp-effects.svg)
