@@ -7,6 +7,6 @@ makedocs(;
     pages=[
         "Home" => "index.md",
         "Tutorials" => ["Penalized non-linear splines" => "tutorials/erp_effects.md"],
-        "HowTo" => ["Change the smoothing strength" => "howto/adjust_spline_smoothing.md"],
+        "Explanations" => ["Smoothing in action" => "explanations/smoothing_in_action.md"],
     ],
 )

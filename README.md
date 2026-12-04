@@ -35,7 +35,7 @@ The spline construction is reused from [Penalized-Splines](https://github.com/Ma
 | File | Purpose |
 | --- | --- |
 | [RESULTS.md](results/two_predictors/RESULTS.md) | Results and links to numerical outputs. |
-| [Change the smoothing strength](docs/src/howto/adjust_spline_smoothing.md) | Shows how changing smoothing affects the predicted EEG. |
+| [Smoothing in action](docs/src/explanations/smoothing_in_action.md) | Shows how changing smoothing affects the predicted EEG. |
 | [Project.toml](Project.toml) | Dependencies and compatible versions. |
 | [Penalized non-linear splines](docs/src/tutorials/erp_effects.md) | Simulates EEG and compares the spline fits. |
 
@@ -74,7 +74,7 @@ The bundled example prints its grid RMSE and smoothing estimates. [Archived resu
 
 ## Marginal effects over time
 
-The [Penalized non-linear splines tutorial](https://mango-wang2024.github.io/UnfoldDocs/UnfoldPenalizedSplines.jl/tutorials/erp_effects/) uses UnfoldSim and `plot_erp!` to compare unpenalized and penalized predictions. The [Change the smoothing strength HowTo](https://mango-wang2024.github.io/UnfoldDocs/UnfoldPenalizedSplines.jl/howto/adjust_spline_smoothing/) lets you adjust both smoothing strengths.
+The [Penalized non-linear splines tutorial](https://mango-wang2024.github.io/UnfoldDocs/UnfoldPenalizedSplines.jl/tutorials/erp_effects/) uses UnfoldSim and `plot_erp!` to compare unpenalized and penalized predictions. The [Smoothing in action page](https://mango-wang2024.github.io/UnfoldDocs/UnfoldPenalizedSplines.jl/explanations/smoothing_in_action/) lets you adjust both smoothing strengths.
 
 ## Dependencies and sources
 

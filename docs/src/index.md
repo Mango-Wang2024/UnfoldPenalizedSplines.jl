@@ -6,6 +6,6 @@ Fit additive penalized splines to EEG data with Unfold. The package estimates a 
 
 - [Penalized non-linear splines](tutorials/erp_effects.md) simulates EEG with a non-linear effect and compares unpenalized and penalized spline fits.
 
-## HowTo
+## Explanations
 
-- [Change the smoothing strength](howto/adjust_spline_smoothing.md) lets you change the two smoothing strengths and see the predicted responses.
+- [Smoothing in action](explanations/smoothing_in_action.md) lets you change the two smoothing strengths and see the predicted responses.

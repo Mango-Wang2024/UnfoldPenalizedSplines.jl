@@ -1,4 +1,4 @@
-# Change the smoothing strength
+# Smoothing in action
 
 This demo uses the data and spline basis from the [Penalized non-linear splines](../tutorials/erp_effects.md) tutorial.
 
