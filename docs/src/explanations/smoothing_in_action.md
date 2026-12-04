@@ -1,4 +1,4 @@
-# Change the smoothing strength
+# Smoothing in action
 
 This demo uses the continuous model from the [Penalized non-linear splines](../tutorials/erp_effects.md) tutorial.
 
