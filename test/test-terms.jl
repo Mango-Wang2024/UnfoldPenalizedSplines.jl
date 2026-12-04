@@ -14,4 +14,12 @@ using StatsModels: @formula, StatisticalModel, apply_schema, modelcols, schema
     # Evaluating a row on its own should reuse the same fitted spline basis.
     point = (x=[training.x[3]],)
     @test modelcols(term, point) ≈ columns[3:3, :]
+
+    # Time smoothing is off by default; a third argument true turns it on.
+    @test !term.terms[end].time
+    smooth = @formula(0 ~ 0 + pspl(x, 6, true))
+    smooth_term = apply_schema(smooth, schema(smooth, training), StatisticalModel).rhs.terms[end]
+    @test smooth_term.time
+    @test sprint(show, smooth_term) == "pspl(x, 6, true)"
+    @test pspl(:x, 6; time=true).time
 end
