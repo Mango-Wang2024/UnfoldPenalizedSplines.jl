@@ -1,6 +1,6 @@
 # Smoothing in action
 
-This demo uses the data and spline basis from the [Penalized non-linear splines](../tutorials/erp_effects.md) tutorial.
+This demo uses the continuous model from the [Penalized non-linear splines](../tutorials/erp_effects.md) tutorial.
 
 Both sliders start at the REML estimates. Move either one to change how much its spline can bend across predictor values. The left plot varies x₁ at x₂ = 0.5, and the right plot varies x₂ from 0 to 1 at x₁ = 0.
 
