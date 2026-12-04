@@ -132,7 +132,25 @@ plot_effects(unpenalized, penalized)
 
 ![Predicted EEG responses across x₁ from the epoched data: unpenalized fit on the left, penalized fit on the right, with x₂ held at 0.5](../assets/erp-effects-epoched.svg)
 
-Each time point is a separate regression, so REML estimates one smoothing strength per spline and time point: `smoothing_parameters(penalized)` has 61 × 2 rows. An epoch also contains the responses to neighbouring events where they overlap.
+Each time point is a separate regression, so REML estimates one smoothing strength λ per spline and time point, 61 × 2 values in all. An epoch also contains the responses to neighbouring events where they overlap.
+
+```julia
+smoothing_parameters(penalized)
+```
+
+Every 0.1 s:
+
+| Time (s) | λ x₁ | λ x₂ |
+| ---: | ---: | ---: |
+| −0.1 | 7.5 × 10⁶ | 4.4 × 10²⁰ |
+| 0.0 | 1.0 × 10¹⁹ | 2.1 × 10⁶ |
+| 0.1 | Inf | Inf |
+| 0.2 | 1.1 × 10⁵ | Inf |
+| 0.3 | 4.7 × 10⁴ | 2.5 × 10⁶ |
+| 0.4 | 2.5 × 10⁵ | Inf |
+| 0.5 | 8.2 × 10⁵ | 3.8 × 10⁵ |
+
+A smaller λ lets the spline bend more. In this table, x₁ has its smallest λ from 0.2 to 0.4 s, around the P3, where its true effect is. λ = Inf, or a very large value, flattens the spline to a straight line in the predictor: this happens for x₂ at 23 of the 61 time points and for x₁ at 4. λ jumps between neighbouring time points, because each one is estimated alone.
 
 ## Continuous EEG
 
@@ -146,3 +164,14 @@ plot_effects(unpenalized, penalized)
 ```
 
 ![Predicted EEG responses across x₁ from the continuous data: unpenalized fit on the left, penalized fit on the right, with x₂ held at 0.5](../assets/erp-effects.svg)
+
+```julia
+smoothing_parameters(penalized)
+```
+
+| Predictor | λ |
+| --- | ---: |
+| x1 | 1.58 × 10⁵ |
+| x2 | 6.57 × 10⁶ |
+
+One λ per spline holds for the whole window. x₂, which has no true effect, gets a λ about 40 times larger than x₁, so its spline stays much flatter.
