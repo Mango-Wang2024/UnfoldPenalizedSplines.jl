@@ -83,7 +83,10 @@ function fit_reml(cp::CrossProducts, Xty::AbstractVector, yty::Real)
     # As MixedModels: a failed factorization returns the starting value, not Inf.
     NLopt.min_objective!(opt, (θ, _) -> something(criterion(θ), finitial))
     fmin, θ, status = NLopt.optimize(opt, θ0)
-    status in (:SUCCESS, :STOPVAL_REACHED, :FTOL_REACHED, :XTOL_REACHED) ||
+    # As MixedModels: roundoff-limited is accepted with a warning. It was seen with a
+    # single spline whose θ runs to 0 (λ = Inf, the spline is a straight line).
+    status == :ROUNDOFF_LIMITED && @warn "REML optimization was roundoff limited"
+    status in (:SUCCESS, :STOPVAL_REACHED, :FTOL_REACHED, :XTOL_REACHED, :ROUNDOFF_LIMITED) ||
         error("REML optimization did not converge: $status")
 
     # The criterion depends on θ² only; MixedModels then zeroes θ below 1e-3
