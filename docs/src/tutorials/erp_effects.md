@@ -89,11 +89,10 @@ first(evts, 5)
 
 ## Define the model
 
-Both data formats use the same formula and plot. Each is fitted twice. The penalized fit uses the default solver, which passes the adapter to REML. The unpenalized fit uses `ols_solver`, which takes the design matrix `X.X` from the adapter and uses ordinary least squares. Both fits use quantile breakpoints, as in Unfold’s `spl`.
+Both data formats use the same formula and plot. Each is fitted twice. The penalized fit uses the default solver, which passes the adapter to REML. The unpenalized fit's solver takes the design matrix `X.X` from the adapter and uses ordinary least squares. Both fits use quantile breakpoints, as in Unfold’s `spl`.
 
 ```julia
 formula = @formula(0 ~ 1 + pspl(x1, 20) + pspl(x2, 20))
-ols_solver = (X, y) -> Unfold.solver_default(X.X, y)
 ```
 
 The plot predicts the EEG at 21 values of x₁ while holding x₂ at 0.5. Each color represents one x₁ value.
@@ -122,7 +121,7 @@ Cut the recording into one epoch per event, from −100 to +500 ms. The last eve
 data_epochs, times = Unfold.epoch(data=data, tbl=evts, τ=(-0.1, 0.5), sfreq=100)
 evts_epochs, data_epochs = Unfold.drop_missing_epochs(evts, data_epochs)
 
-unpenalized = fit(UnfoldModel, [Any => (formula, times)], evts_epochs, data_epochs; solver=ols_solver)
+unpenalized = fit(UnfoldModel, [Any => (formula, times)], evts_epochs, data_epochs; solver=(X, y) -> Unfold.solver_default(X.X, y))
 penalized = fit(UnfoldModel, [Any => (formula, times)], evts_epochs, data_epochs)
 plot_effects(unpenalized, penalized)
 ```
@@ -156,7 +155,7 @@ Fit the whole recording at once with a time-expanded basis over the same window.
 ```julia
 basis = firbasis(τ=(-0.1, 0.5), sfreq=100; interpolate=false)
 
-unpenalized = fit(UnfoldModel, formula, evts, data, basis; solver=ols_solver)
+unpenalized = fit(UnfoldModel, formula, evts, data, basis; solver=(X, y) -> Unfold.solver_default(X.X, y))
 penalized = fit(UnfoldModel, formula, evts, data, basis)
 plot_effects(unpenalized, penalized)
 ```
