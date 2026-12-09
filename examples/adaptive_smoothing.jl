@@ -289,6 +289,24 @@ let
     fig
 end
 
+# ╔═╡ 2d4e6f80-91a2-4b3c-8d5e-6f708192a3b4
+md"""
+Effect of x₁ with the long window: 21 values of x₁ from −2 to 2, with x₂ held at 0.5, as in section 5. The truth is zero before the event.
+"""
+
+# ╔═╡ 3e5f7091-a2b3-4c4d-9e6f-708192a3b4c5
+let
+    long_times = range(-0.5, 0.5; step=0.01)
+    long_truth = DataFrame([(time=t, x1=x, yhat=true_effect(t, x), model="Truth")
+                            for x in x1_grid for t in long_times])
+    fitted = [insertcols(effects(Dict(:x1 => x1_grid, :x2 => [0.5]), f.value), :model => name)
+              for (name, f) in ["One λ" => long_one_lambda, "Adaptive" => long_adaptive]]
+    both = vcat(long_truth, fitted...; cols=:union)
+    plot_erp!(Figure(size=(1100, 380)), both;
+        mapping=(; y=:yhat, color=:x1, group=:x1 => nonnumeric,
+                  col=:model => UnfoldMakie.AlgebraOfGraphics.sorter(["Truth", "One λ", "Adaptive"])))
+end
+
 # ╔═╡ 4912ff7f-105b-41d3-a8a8-8d59874f8c73
 md"""
 Root-mean-square error of the x₁ effect to the truth (µV), in the P300 band and over the tutorial's window (−100 to 500 ms), so that both windows are scored on the same time points. `λ at 0.3 s` is the smoothing strength of x₁ at the P300 peak.
@@ -372,6 +390,8 @@ So adaptive smoothing does what it was designed for: it keeps the P300's smoothi
 # ╠═c1a27f50-61bf-42d5-81bf-07922fe01da8
 # ╟─0b5ffcac-3866-407c-b95b-e4dc7554d2a2
 # ╠═cf2cf526-1a29-4ab4-bf97-750f97c354c2
+# ╟─2d4e6f80-91a2-4b3c-8d5e-6f708192a3b4
+# ╠═3e5f7091-a2b3-4c4d-9e6f-708192a3b4c5
 # ╟─4912ff7f-105b-41d3-a8a8-8d59874f8c73
 # ╠═fb6537ee-9019-46aa-9393-ee2047dcd294
 # ╟─7a752505-e850-4975-aecb-312f8237a511
