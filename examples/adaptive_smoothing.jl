@@ -220,7 +220,7 @@ end
 
 # ╔═╡ 7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9ca3
 md"""
-## Result
+## Result: tutorial window
 
 | | One λ | Adaptive |
 | --- | ---: | ---: |
@@ -241,7 +241,103 @@ Two likely reasons:
 
 **Cost:** about 6 times slower than one λ (see the table), because REML has 10 parameters instead of 2.
 
-**Next test:** a longer baseline, for example τ = (−0.5, 0.5), is where one λ should be diluted most and adaptive smoothing should help.
+**Next test:** a longer baseline, where one λ should be diluted most. Section 8 runs it.
+"""
+
+# ╔═╡ 143fa7d6-07ad-402b-8dc7-e7108e48d8f9
+md"""
+## 8. A longer baseline
+
+A long stretch without an effect should pull the single λ up and flatten the P300 ("baseline dilution"). Adaptive smoothing should not care.
+
+Same data, same formulas, but the window now starts at −500 ms: 50 of the 101 lags are before the event (before: 10 of 61). The fits take longer, because there are more columns.
+"""
+
+# ╔═╡ 0cb8ad74-00c0-40af-896c-2db6e83eeb13
+long_basis = firbasis(τ=(-0.5, 0.5), sfreq=100; interpolate=false)
+
+# ╔═╡ e97acf1b-0810-4572-8a44-b6fa11d9b31a
+long_one_lambda = @timed fit(UnfoldModel,
+    @formula(0 ~ 1 + pspl(x1, 20) + pspl(x2, 20)), evts, data, long_basis)
+
+# ╔═╡ c1a27f50-61bf-42d5-81bf-07922fe01da8
+long_adaptive = @timed fit(UnfoldModel,
+    @formula(0 ~ 1 + pspl(x1, 20, 5) + pspl(x2, 20, 5)), evts, data, long_basis)
+
+# ╔═╡ 0b5ffcac-3866-407c-b95b-e4dc7554d2a2
+md"""
+λ of x₁ over time, for both windows. Dashed: the tutorial window (−100 to 500 ms); solid: the long window.
+"""
+
+# ╔═╡ cf2cf526-1a29-4ab4-bf97-750f97c354c2
+let
+    fig = Figure(size=(800, 380))
+    ax = Axis(fig[1, 1]; title="λ of x₁", xlabel="time (s)", ylabel="λ", yscale=log10)
+    vspan!(ax, p300_window...; color=(:orange, 0.15))
+    for (f, style, window) in [(one_lambda, :dash, "−100 ms"), (long_one_lambda, :solid, "−500 ms")]
+        sp = smoothing_parameters(f.value)
+        hlines!(ax, sp.lambda[sp.predictor .== "x1"]; color=:steelblue, linestyle=style,
+                linewidth=2, label="One λ, window from $window")
+    end
+    for (f, style, window) in [(adaptive, :dash, "−100 ms"), (long_adaptive, :solid, "−500 ms")]
+        sp = smoothing_parameters(f.value)
+        c = sp[sp.predictor .== "x1", :]
+        lines!(ax, c.time, c.lambda; color=:black, linestyle=style, linewidth=2,
+               label="Adaptive, window from $window")
+    end
+    Legend(fig[1, 2], ax)
+    fig
+end
+
+# ╔═╡ 4912ff7f-105b-41d3-a8a8-8d59874f8c73
+md"""
+Root-mean-square error of the x₁ effect to the truth (µV), in the P300 band and over the tutorial's window (−100 to 500 ms), so that both windows are scored on the same time points. `λ at 0.3 s` is the smoothing strength of x₁ at the P300 peak.
+"""
+
+# ╔═╡ fb6537ee-9019-46aa-9393-ee2047dcd294
+long_scores = let
+    function x1_error(model, window)
+        e = effects(Dict(:x1 => x1_grid, :x2 => [0.5]), model)
+        keep = window[1] .<= e.time .<= window[2]
+        error = e.yhat[keep] .- true_effect.(e.time[keep], e.x1[keep])
+        return round(sqrt(sum(abs2, error) / count(keep)); digits=2)
+    end
+    function lambda_at_p300(model)
+        sp = smoothing_parameters(model)
+        sp = sp[sp.predictor .== "x1", :]
+        ismissing(sp.time[1]) && return round(only(sp.lambda); sigdigits=3)
+        return round(sp.lambda[argmin(abs.(sp.time .- 0.3))]; sigdigits=3)
+    end
+    runs = [("One λ", "−100 ms", one_lambda), ("Adaptive", "−100 ms", adaptive),
+            ("One λ", "−500 ms", long_one_lambda), ("Adaptive", "−500 ms", long_adaptive)]
+    DataFrame(
+        model = [r[1] for r in runs],
+        window_from = [r[2] for r in runs],
+        lambda_at_03s = [lambda_at_p300(r[3].value) for r in runs],
+        x1_error_P300 = [x1_error(r[3].value, p300_window) for r in runs],
+        x1_error_tutorial_window = [x1_error(r[3].value, (-0.1, 0.5)) for r in runs],
+        seconds = [round(r[3].time; digits=1) for r in runs],
+    )
+end
+
+# ╔═╡ 7a752505-e850-4975-aecb-312f8237a511
+md"""
+## Result: longer baseline
+
+| | One λ | Adaptive |
+| --- | ---: | ---: |
+| λ of x₁ at 0.3 s, window from −100 ms | $(long_scores.lambda_at_03s[1]) | $(long_scores.lambda_at_03s[2]) |
+| λ of x₁ at 0.3 s, window from −500 ms | $(long_scores.lambda_at_03s[3]) | $(long_scores.lambda_at_03s[4]) |
+| x₁ error in the P300 band, from −100 ms (µV) | $(long_scores.x1_error_P300[1]) | $(long_scores.x1_error_P300[2]) |
+| x₁ error in the P300 band, from −500 ms (µV) | $(long_scores.x1_error_P300[3]) | $(long_scores.x1_error_P300[4]) |
+
+**Baseline dilution is real, and adaptive smoothing removes it from λ.** With the longer baseline, the single λ of x₁ rises by about 40 % (1.58 × 10⁵ → 2.22 × 10⁵), so the P300 is smoothed more. The adaptive λ at the P300 hardly moves (6.2 × 10⁴ → 6.6 × 10⁴): in the plot, the two adaptive curves lie on top of each other from 0 s on, and only the new baseline part is added.
+
+**The P300 error follows.** With the long baseline, the single λ's P300 error rises from 0.55 to 0.64 µV; adaptive stays lower, at 0.56 µV. Adaptive's error also rises a little (from 0.50), so not all of the change comes from λ: the longer window also adds columns and overlap.
+
+**Cost:** the long window makes every fit slower, and adaptive is about 4 times slower than one λ there.
+
+So adaptive smoothing does what it was designed for: it keeps the P300's smoothing strength independent of how long the baseline is. On the tutorial's short window this barely matters; on longer windows it does.
 """
 
 # ╔═╡ Cell order:
@@ -270,3 +366,12 @@ Two likely reasons:
 # ╟─5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a81
 # ╠═6f7a8b9c-0d1e-4f2a-9b3c-4d5e6f7a8b92
 # ╟─7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9ca3
+# ╟─143fa7d6-07ad-402b-8dc7-e7108e48d8f9
+# ╠═0cb8ad74-00c0-40af-896c-2db6e83eeb13
+# ╠═e97acf1b-0810-4572-8a44-b6fa11d9b31a
+# ╠═c1a27f50-61bf-42d5-81bf-07922fe01da8
+# ╟─0b5ffcac-3866-407c-b95b-e4dc7554d2a2
+# ╠═cf2cf526-1a29-4ab4-bf97-750f97c354c2
+# ╟─4912ff7f-105b-41d3-a8a8-8d59874f8c73
+# ╠═fb6537ee-9019-46aa-9393-ee2047dcd294
+# ╟─7a752505-e850-4975-aecb-312f8237a511
