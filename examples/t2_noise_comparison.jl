@@ -29,13 +29,14 @@ md"""
 
 **Question:** does t2 time smoothing help, and does the answer depend on the kind of noise?
 
-We fit the tutorial's continuous EEG three times:
+We fit the tutorial's continuous EEG four times, every combination of:
 
-| Fit | Noise | Formula |
+| | Without t2: `pspl(x1, 20) + pspl(x2, 20)` | With t2: `pspl(x1, 20, true) + pspl(x2, 20, true)` |
 | --- | --- | --- |
-| **Without t2** | pink (tutorial default) | `pspl(x1, 20) + pspl(x2, 20)` |
-| **t2, pink** | pink (tutorial default) | `pspl(x1, 20, true) + pspl(x2, 20, true)` |
-| **t2, white** | white | `pspl(x1, 20, true) + pspl(x2, 20, true)` |
+| **Pink noise** (tutorial default) | fit 1 | fit 2 |
+| **White noise** | fit 3 | fit 4 |
+
+Comparing along a row shows what t2 does; comparing along a column shows what the noise does.
 
 Without t2, each spline has one λ and the lags are not tied together. With t2, each spline also is smoothed over time and gets three λ (blocks "x", "time" and "x × time").
 
@@ -104,7 +105,7 @@ end
 
 # ╔═╡ 187c8956-cabc-4a3a-8c34-cac0180fd760
 md"""
-## 2. Fit the three models
+## 2. Fit the four models
 
 `@timed` records each fit's run time. The first fit also includes compiling the code.
 """
@@ -117,16 +118,24 @@ begin
 end
 
 # ╔═╡ cba0daa4-894e-4b14-92f5-2fdf098b4a86
-without_t2 = @timed fit(UnfoldModel, formula, evts, data_pink, basis)
+without_t2_pink = @timed fit(UnfoldModel, formula, evts, data_pink, basis)
 
 # ╔═╡ e6919cd5-9e75-4fc5-9114-b2389f2279c7
 t2_pink = @timed fit(UnfoldModel, formula_t2, evts, data_pink, basis)
+
+# ╔═╡ 9b1c2d3e-4f5a-4b6c-8d7e-0f1a2b3c4d5e
+without_t2_white = @timed fit(UnfoldModel, formula, evts, data_white, basis)
 
 # ╔═╡ 0bc87f05-3541-4933-b1f6-374781b7926f
 t2_white = @timed fit(UnfoldModel, formula_t2, evts, data_white, basis)
 
 # ╔═╡ 3ad82338-47b9-4de5-8fc9-8c45f9d70864
-fits = ["Without t2" => without_t2, "t2, pink" => t2_pink, "t2, white" => t2_white]
+fits = [
+    (noise="Pink noise",  smoothing="Without t2", fit=without_t2_pink),
+    (noise="Pink noise",  smoothing="With t2",    fit=t2_pink),
+    (noise="White noise", smoothing="Without t2", fit=without_t2_white),
+    (noise="White noise", smoothing="With t2",    fit=t2_white),
+]
 
 # ╔═╡ c4430965-3613-43d0-9151-6a5dcb2e78c1
 md"""
@@ -150,26 +159,28 @@ begin
     truth = DataFrame([(time=t, x1=x, yhat=true_effect(t, x)) for x in x1_grid for t in times])
 end
 
+# ╔═╡ 0c2d3e4f-5a6b-4c7d-9e8f-1a2b3c4d5e6f
+plot_erp!(Figure(size=(500, 350)), truth;
+    axis=(; title="Truth"),
+    mapping=(; y=:yhat, color=:x1, group=:x1 => nonnumeric))
+
 # ╔═╡ e143ea61-1c8e-4ed2-be69-f280225b5a4b
 md"""
 ## 4. Effect of x₁
 
-21 values of x₁ from −2 to 2, with x₂ held at 0.5, as in the tutorial. The fits should look like the truth panel: lines spread apart only around the P300 (0.25–0.45 s).
+21 values of x₁ from −2 to 2, with x₂ held at 0.5, as in the tutorial. Rows: noise; columns: without and with t2. The fits should look like the truth above: lines spread apart only around the P300 (0.25–0.45 s).
 """
 
 # ╔═╡ 47cfbc7f-424f-415e-b114-5b1a6d77afa5
 x1_effects = vcat(
-    [insertcols(effects(Dict(:x1 => x1_grid, :x2 => [0.5]), f.value), :model => name)
-     for (name, f) in fits]...)
+    [insertcols(effects(Dict(:x1 => x1_grid, :x2 => [0.5]), f.fit.value),
+                :noise => f.noise, :smoothing => f.smoothing)
+     for f in fits]...)
 
 # ╔═╡ a2a123e2-744a-45b4-9b05-bc1bd20e0033
-let
-    order = ["Truth"; first.(fits)]
-    both = vcat(insertcols(truth, :model => "Truth"), x1_effects; cols=:union)
-    plot_erp!(Figure(size=(1200, 380)), both;
-        mapping=(; y=:yhat, color=:x1, group=:x1 => nonnumeric,
-                  col=:model => UnfoldMakie.AlgebraOfGraphics.sorter(order)))
-end
+plot_erp!(Figure(size=(900, 650)), x1_effects;
+    mapping=(; y=:yhat, color=:x1, group=:x1 => nonnumeric,
+              row=:noise, col=:smoothing => UnfoldMakie.AlgebraOfGraphics.sorter(["Without t2", "With t2"])))
 
 # ╔═╡ 1f017d6b-8ad6-4f55-9fea-ab374351395e
 md"""
@@ -180,14 +191,14 @@ md"""
 
 # ╔═╡ 1de958e8-ad10-44a7-b3c3-dc90859f248a
 x2_effects = vcat(
-    [insertcols(effects(Dict(:x2 => collect(range(0, 1; length=11)), :x1 => [0.0]), f.value),
-                :model => name)
-     for (name, f) in fits]...)
+    [insertcols(effects(Dict(:x2 => collect(range(0, 1; length=11)), :x1 => [0.0]), f.fit.value),
+                :noise => f.noise, :smoothing => f.smoothing)
+     for f in fits]...)
 
 # ╔═╡ ae0516e2-f7d6-41ea-aaab-0f148b7c1e47
-plot_erp!(Figure(size=(900, 380)), x2_effects;
+plot_erp!(Figure(size=(900, 650)), x2_effects;
     mapping=(; y=:yhat, color=:x2, group=:x2 => nonnumeric,
-              col=:model => UnfoldMakie.AlgebraOfGraphics.sorter(first.(fits))))
+              row=:noise, col=:smoothing => UnfoldMakie.AlgebraOfGraphics.sorter(["Without t2", "With t2"])))
 
 # ╔═╡ 481d74b8-ddfc-4321-9819-007cc04095fb
 md"""
@@ -202,21 +213,20 @@ Smaller errors are better.
 
 # ╔═╡ 5d1e2f0a-1b2c-4d3e-8f4a-5b6c7d8e9f01
 scores = let
-    x1_error(name) = begin
-        e = sort(x1_effects[x1_effects.model .== name, :], [:x1, :time])
+    pick(df, f) = df[(df.noise .== f.noise) .& (df.smoothing .== f.smoothing), :]
+    function x1_error(f)
+        e = sort(pick(x1_effects, f), [:x1, :time])
         t = sort(truth, [:x1, :time])
-        sqrt(sum(abs2, e.yhat .- t.yhat) / nrow(t))
+        return sqrt(sum(abs2, e.yhat .- t.yhat) / nrow(t))
     end
-    x2_spread(name) = begin
-        e = x2_effects[x2_effects.model .== name, :]
-        maximum(g -> maximum(g.yhat) - minimum(g.yhat), groupby(e, :time))
-    end
+    x2_spread(f) = maximum(g -> maximum(g.yhat) - minimum(g.yhat), groupby(pick(x2_effects, f), :time))
     DataFrame(
-        model = first.(fits),
-        x1_error = [round(x1_error(n); digits=2) for n in first.(fits)],
-        x2_spread = [round(x2_spread(n); digits=2) for n in first.(fits)],
-        seconds = [round(f.time; digits=1) for (_, f) in fits],
-        evaluations = [Unfold.modelfit(f.value).info.fits[1].evaluations for (_, f) in fits],
+        noise = [f.noise for f in fits],
+        smoothing = [f.smoothing for f in fits],
+        x1_error = [round(x1_error(f); digits=2) for f in fits],
+        x2_spread = [round(x2_spread(f); digits=2) for f in fits],
+        seconds = [round(f.fit.time; digits=1) for f in fits],
+        evaluations = [Unfold.modelfit(f.fit.value).info.fits[1].evaluations for f in fits],
     )
 end
 
@@ -228,24 +238,35 @@ Large λ means strongly smoothed; `Inf` means the block is switched off (only it
 """
 
 # ╔═╡ 7f3a4b2c-3d4e-4f5a-8b6c-7d8e9f0a1b23
-vcat([insertcols(smoothing_parameters(f.value)[:, [:predictor, :penalty, :lambda]], 1, :model => name)
-      for (name, f) in fits]...)
+vcat([insertcols(smoothing_parameters(f.fit.value)[:, [:predictor, :penalty, :lambda]], 1,
+                 :noise => f.noise, :smoothing => f.smoothing)
+      for f in fits]...)
 
 # ╔═╡ 8a4b5c3d-4e5f-4a6b-9c7d-8e9f0a1b2c34
 md"""
 ## Result
 
-| | x₁ error (µV) | x₂ spread (µV) |
+x₁ error to the truth (µV):
+
+| | Without t2 | With t2 |
 | --- | ---: | ---: |
-| Without t2 (pink) | $(scores.x1_error[1]) | $(scores.x2_spread[1]) |
-| t2, pink | $(scores.x1_error[2]) | $(scores.x2_spread[2]) |
-| t2, white | $(scores.x1_error[3]) | $(scores.x2_spread[3]) |
+| Pink noise | $(scores.x1_error[1]) | $(scores.x1_error[2]) |
+| White noise | $(scores.x1_error[3]) | $(scores.x1_error[4]) |
 
-**With pink noise, t2 is worse than without t2.** Its x₂ lines spread far apart, and its x₁ error almost doubles. The λ table shows why: the "x" block (curved in x, steady in time) gets a tiny λ (about 5 for x₁ and 1.5 for x₂), so it bends freely. A steady-in-time pattern can fit the slow drifts of pink noise, and the spline uses it to follow them.
+x₂ spread (µV, truth 0):
 
-**With white noise, t2 works as intended.** Both errors are the smallest of the three fits, and all three λ of x₂ are huge (≥ 2.9 × 10⁹), so x₂ is correctly flat.
+| | Without t2 | With t2 |
+| --- | ---: | ---: |
+| Pink noise | $(scores.x2_spread[1]) | $(scores.x2_spread[2]) |
+| White noise | $(scores.x2_spread[3]) | $(scores.x2_spread[4]) |
 
-**Caveat:** "Without t2" was fitted on pink noise only. White noise is also easier to fit, so the gap between "Without t2" and "t2, white" mixes two changes: the noise and t2. An earlier run on the same white noise gave an x₂ spread of 1.76 µV without t2 versus 0.15 µV with t2, so t2 does help there.
+**White noise: t2 helps.** Going from without to with t2, the x₁ error drops from 0.32 to 0.23 µV and the x₂ spread from 1.76 to 0.15 µV. All three λ of x₂ are huge (≥ 2.9 × 10⁹), so x₂ is correctly flat, and the x₁ effect borrows strength from neighbouring time points.
+
+**Pink noise: t2 hurts.** The x₁ error rises from 0.43 to 0.81 µV and the x₂ spread from 2.34 to 6.37 µV. The λ table shows why: the "x" block (curved in x, steady in time) gets a tiny λ (about 5 for x₁ and 1.5 for x₂), so it bends freely. A pattern that is steady over the whole window can follow the slow drifts of pink noise, and the spline uses it to do so.
+
+**Noise alone:** without t2, white noise gives somewhat smaller errors than pink (0.32 vs 0.43 and 1.76 vs 2.34 µV), a much smaller difference than t2 makes.
+
+So t2 is only as good as the noise allows: on drift-free data it is the best fit; with slow drifts its "x" block needs a fix first (for example high-pass filtering or drift regressors).
 """
 
 # ╔═╡ Cell order:
@@ -262,10 +283,12 @@ md"""
 # ╠═6a1d86a2-17fb-4228-9344-7304e3dd46ad
 # ╠═cba0daa4-894e-4b14-92f5-2fdf098b4a86
 # ╠═e6919cd5-9e75-4fc5-9114-b2389f2279c7
+# ╠═9b1c2d3e-4f5a-4b6c-8d7e-0f1a2b3c4d5e
 # ╠═0bc87f05-3541-4933-b1f6-374781b7926f
 # ╠═3ad82338-47b9-4de5-8fc9-8c45f9d70864
 # ╟─c4430965-3613-43d0-9151-6a5dcb2e78c1
 # ╠═83a0a212-23a3-488d-892a-211129b534a6
+# ╠═0c2d3e4f-5a6b-4c7d-9e8f-1a2b3c4d5e6f
 # ╟─e143ea61-1c8e-4ed2-be69-f280225b5a4b
 # ╠═47cfbc7f-424f-415e-b114-5b1a6d77afa5
 # ╠═a2a123e2-744a-45b4-9b05-bc1bd20e0033
