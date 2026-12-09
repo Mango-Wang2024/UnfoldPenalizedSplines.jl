@@ -25,14 +25,14 @@ using Unfold, UnfoldSim, UnfoldPenalizedSplines, CairoMakie, UnfoldMakie, DataFr
 
 # ╔═╡ 03c2e8ce-fd32-4e90-bcd1-7c232a20ea59
 md"""
-# Adaptive smoothing: one λ or a λ that changes over time
+# Adaptive smoothing with pink noise: one λ or a λ that changes over time
 
 In a continuous model every spline column is copied once per lag (61 lags from −100 to +500 ms here).
 
 - **One λ** (`pspl(x, 20)`, the default): one smoothing strength for the whole window. A long stretch without an effect, such as the baseline, pulls this λ up and can flatten the real effect.
 - **Adaptive** (`pspl(x, 20, 5)`): λ follows a smooth curve over the lags, built from 5 B-splines over time whose weights REML estimates. λ can then be large where x has no effect and small where it has one.
 
-**Question:** on the tutorial's data (pink noise), does adaptive smoothing get closer to the truth?
+**Question:** on the tutorial's data (pink noise), does adaptive smoothing get closer to the truth? The same comparison with white noise is in `adaptive_white_noise.jl`.
 
 The simulation is known: x₁ changes the P300 only, and x₂ has no effect at all.
 """
