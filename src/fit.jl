@@ -3,11 +3,16 @@ struct REMLAdapter{T,M<:AbstractMatrix{T}} <: AbstractMatrix{T}
     fixed::Vector{Int}
     random::Vector{Vector{Int}}
     components::Vector{String}
+    # Adaptive splines only: the lag (in seconds) of each column in `random[j]`.
+    lags::Vector{Union{Nothing,Vector{Float64}}}
+    adaptive::Vector{Int}
 end
 
 function REMLAdapter(X::AbstractMatrix, forms::AbstractVector{<:StatsModels.FormulaTerm})
     random = Vector{Int}[]
     components = String[]
+    lags = Union{Nothing,Vector{Float64}}[]
+    adaptive = Int[]
     offset = 0
     for form in forms
         names = StatsModels.coefnames(form.rhs)
@@ -16,13 +21,22 @@ function REMLAdapter(X::AbstractMatrix, forms::AbstractVector{<:StatsModels.Form
             [split(name, " : ")[2] for name in names] : names
         for t in spline_terms(StatsModels.collect_matrix_terms(form.rhs))
             penalized = Set(StatsModels.coefnames(t)[2:end])
-            push!(random, findall(in(penalized), base_names) .+ offset)
+            columns = findall(in(penalized), base_names)
+            push!(random, columns .+ offset)
             push!(components, string(only(StatsModels.termvars(t))))
+            push!(adaptive, t.adaptive)
+            if t.adaptive > 0
+                form.rhs isa Unfold.TimeExpandedTerm || throw(ArgumentError(
+                    "Adaptive smoothing (pspl(x, k, K)) needs a continuous, time-expanded model"))
+                push!(lags, [parse(Float64, split(names[c], " : ")[3]) for c in columns])
+            else
+                push!(lags, nothing)
+            end
         end
         offset += length(names)
     end
     fixed = setdiff(collect(axes(X, 2)), reduce(vcat, random; init=Int[]))
-    return REMLAdapter(X, fixed, random, components)
+    return REMLAdapter(X, fixed, random, components, lags, adaptive)
 end
 
 # Unfold's fit! calls this hook right before the solver; `modelmatrix(uf)` stays a plain matrix.
@@ -35,7 +49,8 @@ Unfold.prepare_solver_matrix(::PenalizedSplineTerm, X::REMLAdapter, forms) = X
 Base.size(adapter::REMLAdapter) = size(adapter.X)
 Base.getindex(adapter::REMLAdapter, indices...) = getindex(adapter.X, indices...)
 function Base.getindex(adapter::REMLAdapter, rows::AbstractVector, ::Colon)
-    return REMLAdapter(adapter.X[rows, :], adapter.fixed, adapter.random, adapter.components)
+    return REMLAdapter(adapter.X[rows, :], adapter.fixed, adapter.random, adapter.components,
+                       adapter.lags, adapter.adaptive)
 end
 Base.Matrix(adapter::REMLAdapter) = Matrix(adapter.X)
 Base.Matrix{T}(adapter::REMLAdapter) where {T} = Matrix{T}(adapter.X)
@@ -49,7 +64,8 @@ function solve_reml(adapter::REMLAdapter, data::AbstractArray{T,N}) where {T,N}
     X = adapter.X
     # REML needs only X'X, X'y and y'y. X'X is computed once, from the sparse X of a
     # continuous model, and shared by every channel and epoched time point.
-    crossproducts = REML.CrossProducts(X' * X, size(X, 1), adapter.fixed, adapter.random)
+    bases = [K == 0 ? nothing : lag_basis(l, K) for (l, K) in zip(adapter.lags, adapter.adaptive)]
+    crossproducts = REML.CrossProducts(X' * X, size(X, 1), adapter.fixed, adapter.random; bases)
     channels = size(data, 1)
     times = N == 3 ? size(data, 2) : 1
     shape = N == 3 ? (channels, times, size(X, 2)) : (channels, size(X, 2))
@@ -65,9 +81,10 @@ function solve_reml(adapter::REMLAdapter, data::AbstractArray{T,N}) where {T,N}
             coefficients[ch, :] = fitted.coef
         end
         fits[ch, t] = (; lambda=fitted.lambda, r2=fitted.r2, sigma2=fitted.sigma2,
-                        objective=fitted.objective, status=fitted.status)
+                        objective=fitted.objective, status=fitted.status,
+                        evaluations=fitted.evaluations)
     end
-    info = (; method=:REML, components=adapter.components, fits)
+    info = (; method=:REML, components=adapter.components, lags=adapter.lags, fits)
     return Unfold.LinearModelFit{Float64,N}(; estimate=coefficients, info)
 end
 
@@ -78,7 +95,7 @@ function Unfold.solver_default(adapters::AbstractVector{<:REMLAdapter},
                for (ch, adapter) in enumerate(adapters)]
     coefficients = cat((result.estimate for result in results)...; dims=1)
     fits = vcat((result.info.fits for result in results)...)
-    info = (; method=:REML, components=first(adapters).components, fits)
+    info = (; method=:REML, components=first(adapters).components, lags=first(adapters).lags, fits)
     return Unfold.LinearModelFit{Float64,3}(; estimate=coefficients, info)
 end
 
@@ -87,7 +104,8 @@ end
 
 Return the fitted lambda, spline variance and noise variance for each spline,
 channel and epoched time point. For a time-expanded fit, each spline shares one
-lambda across its lag columns; `time` is missing in the returned table.
+lambda across its lag columns; `time` is missing in the returned table. An adaptive
+spline (`pspl(x, k, K)`) has one row per lag instead, with the lag in `time`.
 """
 function smoothing_parameters(uf::Unfold.UnfoldModel)
     info = Unfold.modelfit(uf).info
@@ -98,9 +116,20 @@ function smoothing_parameters(uf::Unfold.UnfoldModel)
         block isa NamedTuple && block.method == :REML || continue
         for ch in axes(block.fits, 1), t in axes(block.fits, 2), j in eachindex(block.components)
             fitted = block.fits[ch, t]
+            eventname = continuous ? "combined" : string(first(Unfold.design(uf)[event]))
+            if fitted.lambda[j] isa AbstractVector
+                # Adaptive: the columns of one lag share a lambda; report it once per lag.
+                lags = block.lags[j]
+                for lag in unique(lags)
+                    c = findfirst(==(lag), lags)
+                    push!(rows, (; event=eventname, channel=ch, time=lag,
+                                  predictor=block.components[j], lambda=fitted.lambda[j][c],
+                                  r2=fitted.r2[j][c], sigma2=fitted.sigma2))
+                end
+                continue
+            end
             time = continuous ? missing : last(last(Unfold.design(uf)[event]))[t]
-            push!(rows, (; event=continuous ? "combined" : string(first(Unfold.design(uf)[event])),
-                          channel=ch, time, predictor=block.components[j],
+            push!(rows, (; event=eventname, channel=ch, time, predictor=block.components[j],
                           lambda=fitted.lambda[j], r2=fitted.r2[j], sigma2=fitted.sigma2))
         end
     end

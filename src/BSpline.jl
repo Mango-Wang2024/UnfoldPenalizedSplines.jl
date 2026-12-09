@@ -2,7 +2,7 @@ module BSplineBasis
 
 using LinearAlgebra, Statistics
 import BSplineKit
-export default_knots, evaluate_basis, build_spline
+export default_knots, evaluate_basis, build_spline, lag_basis
 
 const DEGREE = 3
 
@@ -56,6 +56,22 @@ function evaluate_basis(knots,x;derivative::Int=0)
         B[outside,:] .= 0
     end
     return B
+end
+
+"""
+    lag_basis(lags, K)
+
+`K` cubic B-splines over the lag axis, on evenly spaced breakpoints from the first
+to the last lag, evaluated at `lags` (one row per entry). They sum to 1 at every lag.
+Adaptive smoothing uses them to let a spline's smoothing strength change over time.
+"""
+function lag_basis(lags, K::Integer)
+    K >= 4 || throw(ArgumentError("Adaptive smoothing needs at least four lag basis functions"))
+    l = Float64.(collect(lags))
+    lo, hi = extrema(l)
+    hi > lo || throw(ArgumentError("Adaptive smoothing needs more than one lag"))
+    basis = BSplineKit.BSplineBasis(BSplineKit.BSplineOrder(DEGREE+1), collect(range(lo, hi; length=K-2)))
+    return basis_matrix(basis, l, 0)
 end
 
 """Construct cubic B-splines with the integrated squared-second-derivative penalty."""
