@@ -12,9 +12,8 @@ Fit simulated EEG with the same spline basis, with and without a smoothing penal
 using Pkg
 Pkg.activate(mktempdir())
 Pkg.add([
-    Pkg.PackageSpec(url="https://github.com/Mango-Wang2024/Unfold.jl.git"),
-    Pkg.PackageSpec(url="https://github.com/unfoldtoolbox/UnfoldSim.jl",
-                    rev="994f253c2fa0d918357c94180b206732e0b7b2ae"),
+    Pkg.PackageSpec(name="Unfold"),
+    Pkg.PackageSpec(name="UnfoldSim"),
     Pkg.PackageSpec(url="https://github.com/Mango-Wang2024/UnfoldPenalizedSplines.jl"),
     Pkg.PackageSpec(name="CairoMakie"),
     Pkg.PackageSpec(name="UnfoldMakie"),
@@ -95,20 +94,26 @@ Both data formats use the same formula and plot. Each is fitted twice. The penal
 formula = @formula(0 ~ 1 + pspl(x1, 20) + pspl(x2, 20))
 ```
 
-The plot predicts the EEG at 21 values of x₁ while holding x₂ at 0.5. Each color represents one x₁ value.
+The plot has four panels: unpenalized fit on the left, penalized fit on the right, x₁ in the top row and x₂ in the bottom row. Each row predicts the EEG at 21 values of one predictor while holding the other fixed (x₂ at 0.5, x₁ at 0). Each color represents one predictor value.
 
 ```julia
 function plot_effects(unpenalized, penalized)
-    grid = Dict(:x1 => collect(range(-2, 2; length=21)), :x2 => [0.5])
-    panel_order = ["Unpenalized", "Penalized"]
-    effects_combined = vcat(
-        effects(grid, unpenalized), effects(grid, penalized);
-        source=:method => panel_order,
-    )
-    fig = Figure(size=(900, 400))
-    plot_erp!(fig, effects_combined;
-        mapping=(; y=:yhat, color=:x1, group=:x1 => nonnumeric,
-                  col=:method => UnfoldMakie.AlgebraOfGraphics.sorter(panel_order)))
+    rows = [
+        (:x1, "x₁", Dict(:x1 => collect(range(-2, 2; length=21)), :x2 => [0.5])),
+        (:x2, "x₂", Dict(:x1 => [0.0], :x2 => collect(range(0.1, 0.9; length=21)))),
+    ]
+    fig = Figure(size=(900, 700))
+    for (row, (predictor, name, grid)) in enumerate(rows)
+        panel_order = ["Unpenalized $name", "Penalized $name"]
+        effects_combined = vcat(
+            effects(grid, unpenalized), effects(grid, penalized);
+            source=:method => panel_order,
+        )
+        plot_erp!(fig[row, 1], effects_combined;
+            mapping=(; y=:yhat, color=predictor, group=predictor => nonnumeric,
+                      col=:method => UnfoldMakie.AlgebraOfGraphics.sorter(panel_order)),
+            colorbar=(; label=name))
+    end
     return fig
 end
 ```
@@ -126,7 +131,7 @@ penalized = fit(UnfoldModel, [Any => (formula, times)], evts_epochs, data_epochs
 plot_effects(unpenalized, penalized)
 ```
 
-![Predicted EEG responses across x₁ from the epoched data: unpenalized fit on the left, penalized fit on the right, with x₂ held at 0.5](../assets/erp-effects-epoched.svg)
+![Predicted EEG responses from the epoched data: unpenalized fits on the left, penalized fits on the right; x₁ varied in the top row (x₂ at 0.5), x₂ varied in the bottom row (x₁ at 0)](../assets/erp-effects-epoched.svg)
 
 Each time point is a separate regression, so REML estimates one smoothing strength λ per spline and time point, 61 × 2 values in all. An epoch also contains the responses to neighbouring events where they overlap.
 
@@ -160,7 +165,7 @@ penalized = fit(UnfoldModel, formula, evts, data, basis)
 plot_effects(unpenalized, penalized)
 ```
 
-![Predicted EEG responses across x₁ from the continuous data: unpenalized fit on the left, penalized fit on the right, with x₂ held at 0.5](../assets/erp-effects.svg)
+![Predicted EEG responses from the continuous data: unpenalized fits on the left, penalized fits on the right; x₁ varied in the top row (x₂ at 0.5), x₂ varied in the bottom row (x₁ at 0)](../assets/erp-effects.svg)
 
 ```julia
 smoothing_parameters(penalized)

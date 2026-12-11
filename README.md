@@ -1,6 +1,6 @@
 # UnfoldPenalizedSplines.jl
 
-A standalone companion package for additive penalized splines in [Unfold.jl](https://github.com/unfoldtoolbox/Unfold.jl). Use `Unfold.fit(...)` with the pinned Unfold fork to estimate a cubic spline and REML smoothing strength for each predictor.
+A standalone companion package for additive penalized splines in [Unfold.jl](https://github.com/unfoldtoolbox/Unfold.jl). Use `Unfold.fit(...)` to estimate a cubic spline and REML smoothing strength for each predictor.
 
 ## Files
 
@@ -78,6 +78,6 @@ The [Penalized non-linear splines tutorial](https://mango-wang2024.github.io/Unf
 
 ## Dependencies and sources
 
-The fitter uses BSplineKit 0.19.3 and NLopt. Its REML criterion and optimizer settings are those of MixedModels.jl 5.9 ([Bates et al. 2015](https://doi.org/10.18637/jss.v067.i01)), which the research project uses. The project uses the [Unfold fork’s default branch](https://github.com/Mango-Wang2024/Unfold.jl) for adapter dispatch. R supplies the saved reference comparisons.
+The fitter uses BSplineKit 0.19.3 and NLopt. Its REML criterion and optimizer settings are those of MixedModels.jl 5.9 ([Bates et al. 2015](https://doi.org/10.18637/jss.v067.i01)), which the research project uses. It needs Unfold 0.8.14 or later, which calls `Unfold.prepare_solver_matrix` before the solver ([Unfold.jl#384](https://github.com/unfoldtoolbox/Unfold.jl/pull/384)). R supplies the saved reference comparisons.
 
 Sources: [StatsModels formula extensions](https://juliastats.org/StatsModels.jl/stable/internals/#Extending-@formula-syntax), [Unfold spline terms](https://github.com/unfoldtoolbox/Unfold.jl/blob/ce1c795faf5968dc623e015fb25af03954e61047/ext/UnfoldBSplineKitExt/splinepredictors.jl), [Unfold custom solver interface](https://github.com/unfoldtoolbox/Unfold.jl/blob/ce1c795faf5968dc623e015fb25af03954e61047/src/fit.jl), and [mgcv smooth-to-random preparation](https://stat.ethz.ch/R-manual/R-devel/library/mgcv/html/smooth2random.html).
