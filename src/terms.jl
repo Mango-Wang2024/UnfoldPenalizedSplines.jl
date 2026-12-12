@@ -20,13 +20,14 @@ Adaptive smoothing (continuous models only): `pspl(x, k, K)` in `@formula`, or
 `adaptive=K`, lets the smoothing strength change over the lags instead of one λ for
 the whole window. It follows a smooth curve built from `K` (at least 4) B-splines over
 the lags, whose weights REML estimates. `K = 0`, the default, keeps one λ per spline.
+`K = -1` gives every lag its own λ, with no smoothness between lags.
 """
 function pspl(t::StatsModels.AbstractTerm, k::Integer; knots=nothing, adaptive::Integer=0)
     supplied = isnothing(knots) ? nothing : Float64.(collect(knots))
     isnothing(supplied) || length(supplied) == k + 4 ||
         throw(ArgumentError("A cubic spline with k basis functions needs k + 4 full knots"))
-    adaptive == 0 || adaptive >= 4 ||
-        throw(ArgumentError("Adaptive smoothing needs at least four lag basis functions (or 0 for off)"))
+    adaptive in (0, -1) || adaptive >= 4 ||
+        throw(ArgumentError("Adaptive smoothing needs at least four lag basis functions (0 for off, -1 for one λ per lag)"))
     return PenalizedSplineTerm(t, Int(k), supplied, nothing, nothing, Int(adaptive))
 end
 pspl(t::Symbol, k::Integer; kwargs...) = pspl(term(t), k; kwargs...)
@@ -68,7 +69,7 @@ function StatsModels.coefnames(t::PenalizedSplineTerm)
     return vcat(prefix * ".fixed", [prefix * ".penalized[$j]" for j in 1:t.k-2])
 end
 Base.show(io::IO, t::PenalizedSplineTerm) =
-    print(io, "pspl($(t.term), $(t.k)", t.adaptive > 0 ? ", $(t.adaptive))" : ")")
+    print(io, "pspl($(t.term), $(t.k)", t.adaptive != 0 ? ", $(t.adaptive))" : ")")
 
 spline_terms(t::PenalizedSplineTerm) = [t]
 spline_terms(t::StatsModels.MatrixTerm) = reduce(vcat, spline_terms.(t.terms); init=PenalizedSplineTerm[])

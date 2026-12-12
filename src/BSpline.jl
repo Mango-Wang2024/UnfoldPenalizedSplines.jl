@@ -2,7 +2,7 @@ module BSplineBasis
 
 using LinearAlgebra, Statistics
 import BSplineKit
-export default_knots, evaluate_basis, build_spline, lag_basis
+export default_knots, evaluate_basis, build_spline, lag_basis, lag_indicators
 
 const DEGREE = 3
 
@@ -72,6 +72,18 @@ function lag_basis(lags, K::Integer)
     hi > lo || throw(ArgumentError("Adaptive smoothing needs more than one lag"))
     basis = BSplineKit.BSplineBasis(BSplineKit.BSplineOrder(DEGREE+1), collect(range(lo, hi; length=K-2)))
     return basis_matrix(basis, l, 0)
+end
+
+"""
+    lag_indicators(lags)
+
+One indicator column per distinct lag: with it, adaptive smoothing gives every lag
+its own λ, with no smoothness between neighbouring lags.
+"""
+function lag_indicators(lags)
+    levels = sort(unique(lags))
+    length(levels) > 1 || throw(ArgumentError("One λ per lag needs more than one lag"))
+    return Float64[l == v for l in lags, v in levels]
 end
 
 """Construct cubic B-splines with the integrated squared-second-derivative penalty."""

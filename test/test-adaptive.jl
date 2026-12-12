@@ -53,6 +53,15 @@ import Unfold
     @test count(==("x"), rows.predictor) == 11
     @test ismissing(only(rows.time[rows.predictor .== "z"]))
 
+    # One λ per lag (K = -1): indicator columns, each lag free, no smoothness between lags.
+    @test UnfoldPenalizedSplines.lag_indicators([0.0, 0.1, 0.0]) == [1 0; 0 1; 1 0]
+    perlag = Unfold.fit(Unfold.UnfoldModel, @formula(0 ~ 1 + pspl(x, 8, -1)), events, data, basis)
+    fit_perlag = only(Unfold.modelfit(perlag).info.fits)
+    @test fit_perlag.objective <= fit_single.objective + 1e-8
+    perlag_rows = smoothing_parameters(perlag)
+    @test perlag_rows.time ≈ 0.0:0.01:0.1
+    @test maximum(perlag_rows.lambda[1:3]) > 10 * minimum(perlag_rows.lambda[7:11])
+
     # Epoched models fit each time point alone, so they have no lags to adapt over.
     @test_throws ArgumentError Unfold.fit(Unfold.UnfoldModel, @formula(0 ~ 1 + pspl(x, 8, 4)),
                                           events, reshape(randn(1, 1, nrow(events)), 1, 1, :), [0.0])

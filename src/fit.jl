@@ -25,7 +25,7 @@ function REMLAdapter(X::AbstractMatrix, forms::AbstractVector{<:StatsModels.Form
             push!(random, columns .+ offset)
             push!(components, string(only(StatsModels.termvars(t))))
             push!(adaptive, t.adaptive)
-            if t.adaptive > 0
+            if t.adaptive != 0
                 form.rhs isa Unfold.TimeExpandedTerm || throw(ArgumentError(
                     "Adaptive smoothing (pspl(x, k, K)) needs a continuous, time-expanded model"))
                 push!(lags, [parse(Float64, split(names[c], " : ")[3]) for c in columns])
@@ -64,7 +64,7 @@ function solve_reml(adapter::REMLAdapter, data::AbstractArray{T,N}) where {T,N}
     X = adapter.X
     # REML needs only X'X, X'y and y'y. X'X is computed once, from the sparse X of a
     # continuous model, and shared by every channel and epoched time point.
-    bases = [K == 0 ? nothing : lag_basis(l, K) for (l, K) in zip(adapter.lags, adapter.adaptive)]
+    bases = [K == 0 ? nothing : K == -1 ? lag_indicators(l) : lag_basis(l, K) for (l, K) in zip(adapter.lags, adapter.adaptive)]
     crossproducts = REML.CrossProducts(X' * X, size(X, 1), adapter.fixed, adapter.random; bases)
     channels = size(data, 1)
     times = N == 3 ? size(data, 2) : 1
