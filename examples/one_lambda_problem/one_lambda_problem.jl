@@ -23,6 +23,8 @@ In a continuous model one λ is shared by all lags. A long baseline without any 
 - **One λ** (`pspl(x, 20)`, stick functions): the problem itself.
 - **λ spline** (`pspl(x, 20, 5)`, stick functions): λ changes smoothly over the lags.
 - **30 / 50 spline basis functions** (`pspl(x, 20)` with Unfold's `splinebasis`): one λ, but the response is smooth over time. 50 keeps the tutorial's spacing (one function per 20 ms) on this 1 s window.
+- **λ spline + 30 spline basis functions** (`pspl(x, 20, 5)` with `splinebasis`): both fixes together.
+- **One λ per lag** (`pspl(x, 20, -1)`), only for white noise with 10 repeats, as a check on the λ spline.
 
 **Simulation** (all in `fit_scenarios.jl`, which fits every model once and saves the results read here):
 
@@ -36,9 +38,10 @@ In a continuous model one λ is shared by all lags. A long baseline without any 
 begin
     results = joinpath(@__DIR__, "results")
     read(name) = CSV.read(joinpath(results, name), DataFrame)
-    has_per_lag = isfile(joinpath(results, "fits_per_lag.csv"))
-    both(name) = has_per_lag ? vcat(read("$(name)_main.csv"), read("$(name)_per_lag.csv")) : read("$(name)_main.csv")
-    x1_effects, x2_effects, lambdas, fits = both("x1_effects"), both("x2_effects"), both("lambdas"), both("fits")
+    # Every run of fit_scenarios.jl (main, per_lag, combined, ...) saved its own files; read them all.
+    runs = [m[1] for m in match.(Ref(r"^fits_(.+)\.csv$"), readdir(results)) if !isnothing(m)]
+    all_runs(name) = vcat([read("$(name)_$(r).csv") for r in sort(runs; by=r -> r != "main")]...; cols=:union)
+    x1_effects, x2_effects, lambdas, fits = all_runs("x1_effects"), all_runs("x2_effects"), all_runs("lambdas"), all_runs("fits")
     truth = read("truth.csv")
     # Same time grid everywhere (avoids float noise when joining on time).
     for d in (x1_effects, x2_effects, truth)
@@ -49,7 +52,8 @@ begin
                   "pink_25" => "pink noise, 25 repeats", "pink_10" => "pink noise, 10 repeats")
     models = unique(fits.model)
     colors = Dict("One λ" => :steelblue, "λ spline" => :black, "One λ per lag" => :crimson,
-                  "30 spline basis functions" => :orange, "50 spline basis functions" => :sienna4)
+                  "30 spline basis functions" => :orange, "50 spline basis functions" => :sienna4,
+                  "λ spline + 30 spline basis functions" => :purple)
     # Where x1 acts: the truth for x1 = 5 and x1 = -5 differ by more than 5 % of the largest difference.
     p300_window = let
         d = combine(groupby(truth, :time), :yhat => (y -> maximum(y) - minimum(y)) => :spread)
@@ -69,7 +73,7 @@ erp_plot(scenario) = let
     shown = ["Truth"; filter(!=("One λ per lag"), models)]
     e = x1_effects[(x1_effects.scenario .== scenario) .& in(shown).(x1_effects.model), [:time, :x1, :yhat, :model]]
     d = vcat(insertcols(truth, :model => "Truth"), e)
-    fig = Figure(size=(1600, 380))
+    fig = Figure(size=(1900, 380))
     plot_erp!(fig, d; mapping=(; y=:yhat, color=:x1, group=:x1 => nonnumeric,
                                 col=:model => UnfoldMakie.AlgebraOfGraphics.sorter(shown)))
     fig
@@ -217,6 +221,8 @@ Errors in µV (x₁: root-mean-square to the truth; x₂: largest spread, truth 
 **3. One λ per lag is no better than the λ spline** (white noise, 10 repeats): P300 0.75 vs 0.71, whole window 0.56 vs 0.49, x₂ spread 3.89 vs 2.80, and 13 minutes to fit. Its REML criterion is the best, so the extra freedom fits the noise, not the effect. The smooth λ spline is enough.
 
 **4. With white noise, 30 spline basis functions over time are clearly the best:** P300 error 0.26 (25 repeats) and 0.38 (10 repeats), less than half of one λ, x₂ spread smallest, and only seconds to fit. With pink noise they lose this lead (30 functions: P300 0.82 and 0.77; 50 functions: 0.67 and 0.72, best but close to the λ spline).
+
+**5. λ spline + 30 spline basis functions works, and is fast** (4–25 s, λ read at each spline basis function). With white noise it is the best model: P300 error 0.25 (25 repeats) and 0.32 (10 repeats), whole window 0.21 and 0.28. Its λ is huge in the baseline and low at the P300, as intended. The x₂ spread is not better than with 30 spline basis functions alone (1.36 vs 0.69 with 25 repeats). With pink noise it does not help (P300 0.90 and 0.80).
 
 **For the talk:** white noise with 10 repeats shows the problem and both fixes most clearly (sections 1 and 2).
 """

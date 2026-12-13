@@ -1,0 +1,5 @@
+scenario,model,reml_criterion,seconds,evaluations
+white_25,λ spline + 30 spline basis functions,841369.2126358193,25.154977542,2779
+white_10,λ spline + 30 spline basis functions,337523.52453624236,5.589330375,562
+pink_25,λ spline + 30 spline basis functions,843489.9834638262,10.171060916,477
+pink_10,λ spline + 30 spline basis functions,339459.47319241235,3.968040417,260

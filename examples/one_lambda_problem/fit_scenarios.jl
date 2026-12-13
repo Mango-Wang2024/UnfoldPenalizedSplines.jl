@@ -6,6 +6,8 @@
 #
 #   julia --project=<env with Unfold, UnfoldSim, UnfoldPenalizedSplines, BSplineKit, DataFrames, CSV> fit_scenarios.jl
 #   julia --project=<env> fit_scenarios.jl per_lag <scenario>   # adds one λ per lag for one scenario
+#   julia --project=<env> fit_scenarios.jl combined             # adds the λ spline on 30 spline basis functions
+# Each run writes its own files, so earlier fits are never repeated.
 using Unfold, UnfoldSim, UnfoldPenalizedSplines, BSplineKit, DataFrames, CSV
 
 const τ = (-0.5, 0.5)
@@ -24,6 +26,7 @@ models = [
     ("30 spline basis functions", @formula(0 ~ 1 + pspl(x1, 20) + pspl(x2, 20)), Unfold.splinebasis(τ, sfreq, 30, "event")),
     ("50 spline basis functions", @formula(0 ~ 1 + pspl(x1, 20) + pspl(x2, 20)), Unfold.splinebasis(τ, sfreq, 50, "event")),
 ]
+combined_model = ("λ spline + 30 spline basis functions", @formula(0 ~ 1 + pspl(x1, 20, 5) + pspl(x2, 20, 5)), Unfold.splinebasis(τ, sfreq, 30, "event"))
 per_lag_model = ("One λ per lag", @formula(0 ~ 1 + pspl(x1, 20, -1) + pspl(x2, 20, -1)), firbasis(τ=τ, sfreq=sfreq; interpolate=false))
 
 components = [
@@ -85,4 +88,6 @@ if isempty(ARGS)
     fit_and_save(models, "main")
 elseif ARGS[1] == "per_lag"
     fit_and_save([per_lag_model], "per_lag")
+elseif ARGS[1] == "combined"
+    fit_and_save([combined_model], "combined")
 end
