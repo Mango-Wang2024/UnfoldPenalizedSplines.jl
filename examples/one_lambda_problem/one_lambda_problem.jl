@@ -70,10 +70,11 @@ md"""
 
 # ╔═╡ a309929a-8a34-4ab6-b8db-57e2d0b9785a
 erp_plot(scenario) = let
-    shown = ["Truth"; filter(!=("One λ per lag"), models)]
+    # Only the models fitted for this scenario (one λ per lag exists for white noise, 10 repeats only).
+    shown = ["Truth"; filter(in(unique(x1_effects.model[x1_effects.scenario .== scenario])), models)]
     e = x1_effects[(x1_effects.scenario .== scenario) .& in(shown).(x1_effects.model), [:time, :x1, :yhat, :model]]
     d = vcat(insertcols(truth, :model => "Truth"), e)
-    fig = Figure(size=(1900, 380))
+    fig = Figure(size=(320 * length(shown), 380))
     plot_erp!(fig, d; mapping=(; y=:yhat, color=:x1, group=:x1 => nonnumeric,
                                 col=:model => UnfoldMakie.AlgebraOfGraphics.sorter(shown)))
     fig
