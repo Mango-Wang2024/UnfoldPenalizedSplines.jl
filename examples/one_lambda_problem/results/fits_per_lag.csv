@@ -1,0 +1,2 @@
+scenario,model,reml_criterion,seconds,evaluations
+white_10,One λ per lag,336985.79510549584,804.369936209,4619
